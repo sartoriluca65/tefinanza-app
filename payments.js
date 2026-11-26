@@ -79,28 +79,146 @@ function reconcileBills(input,asOf){let s=structuredClone(input);if(!Array.isArr
  return s;
 }
 function billStatus(s,b,asOf){let u=s.utilities.find(u=>u.id===b.utilityId),paid=validPayment(s,b),automatic=!!(u?.autoDebit||u?.managedExternally);return{paid,automatic,label:paid?(b.paymentMode==='manual'?'Pagata · conferma manuale':'Pagata · addebito riconciliato'):b.due<asOf?'Scaduta · pagamento da verificare':day(b.due)-day(asOf)<=7?'In scadenza · da confermare':'In attesa di pagamento',red:!paid&&!automatic}}
-function duplicateBill(s,b){let ref=compact(b.invoiceNo);return s.bills.find(x=>x.id!==b.id&&((b.sourceSHA256&&x.sourceSHA256===b.sourceSHA256)||(x.utilityId===b.utilityId&&ref&&compact(x.invoiceNo)===ref)||(x.utilityId===b.utilityId&&!ref&&!x.invoiceNo&&x.issued===b.issued&&x.due===b.due&&C.round(x.amount)===C.round(b.amount))))}
-function registerBill(input,bill){let s=structuredClone(input),b=structuredClone(bill);if(duplicateBill(s,b))throw Error('Questa bolletta è già registrata: apri quella esistente.');let index=s.bills.findIndex(x=>x.id===b.id);if(index>=0)s.bills[index]=b;else s.bills.push(b);validatePayments(s);return s}
+function duplicateBill(s,b,checkOtherUtilities=true){
+ const ref=compact(b.invoiceNo);
+ return s.bills.find(other=>{
+  if(other.id===b.id)return false;
+  if(b.sourceSHA256&&b.sourceSHA256===other.sourceSHA256)return true;
+  const sameUtility=other.utilityId===b.utilityId;
+  if(ref&&compact(other.invoiceNo)===ref){
+   return sameUtility||(checkOtherUtilities&&C.normalized(other.provider)===C.normalized(b.provider)&&
+    other.issued===b.issued&&other.due===b.due&&C.round(other.amount)===C.round(b.amount)&&
+    (!other.reference||!b.reference||compact(other.reference)===compact(b.reference)));
+  }
+  return sameUtility&&!ref&&!other.invoiceNo&&other.issued===b.issued&&other.due===b.due&&C.round(other.amount)===C.round(b.amount);
+ });
+}
+function validBillPeriod(b){
+ return (!b.periodStart&&!b.periodEnd)||(C.validDate(b.periodStart)&&C.validDate(b.periodEnd)&&b.periodStart<=b.periodEnd);
+}
+function registerBill(input,bill){
+ const s=structuredClone(input),b=structuredClone(bill);
+ const index=s.bills.findIndex(other=>other.id===b.id);
+ const previous=s.bills[index];
+ const identity=['utilityId','provider','invoiceNo','issued','due','amount','reference','sourceSHA256'];
+ if((!previous||identity.some(key=>(previous[key]||'')!==(b[key]||'')))&&duplicateBill(s,b)){
+  throw Error('Questa bolletta è già registrata: apri quella esistente.');
+ }
+ if(!validBillPeriod(b))throw Error('Indica un periodo di competenza valido.');
+ if(index>=0)s.bills[index]=b;
+ else s.bills.push(b);
+ validatePayments(s);
+ return s;
+}
 function confirmBillPayment(input,id,choice,asOf){let s=reconcileBills(input,asOf),b=s.bills.find(b=>b.id===id);if(!b)throw Error('Bolletta non trovata');if(validPayment(s,b))return s;let a=billAccount(s,b);if(!a)throw Error('Scegli il conto di addebito');let used=new Set(s.bills.filter(x=>x.id!==id).map(x=>x.paymentId).filter(Boolean));
  if(choice.movementId){let m=s.movements.find(m=>m.id===choice.movementId);if(!m||m.date>asOf||used.has(m.id)||m.account!==a.name||m.type!=='Spesa'||C.round(-m.amount)!==C.round(b.amount))throw Error('Addebito non valido o già associato');b.paymentId=m.id;b.paymentMode=m.manualPayment?'manual':'bank'}
- else{if(!choice.allowNew)throw Error('Conferma il pagamento prima di registrarlo');if(!C.validDate(choice.date)||choice.date>asOf)throw Error('Data del pagamento non valida o futura');if(billCandidates(s,b,asOf).some(m=>!used.has(m.id)))throw Error('Esiste un possibile addebito: collegalo senza creare una seconda spesa');let u=s.utilities.find(u=>u.id===b.utilityId),m={id:C.uid(),account:a.name,date:choice.date,description:'Bolletta '+b.provider+(b.invoiceNo?' · '+b.invoiceNo:''),amount:-b.amount,type:'Spesa',category:u.type==='Tassa rifiuti'?'Tasse':'Bollette',merchant:b.provider,security:'',items:[],billId:b.id,manualPayment:true,paymentRef:b.invoiceNo||'',...(b.docId?{docId:b.docId}:{})};s.movements.push(m);b.paymentId=m.id;b.paymentMode='manual'}
+ else{if(!choice.allowNew)throw Error('Conferma il pagamento prima di registrarlo');if(!C.validDate(choice.date)||choice.date>asOf)throw Error('Data del pagamento non valida o futura');if(billCandidates(s,b,asOf).some(m=>!used.has(m.id)))throw Error('Esiste un possibile addebito: collegalo senza creare una seconda spesa');let u=s.utilities.find(u=>u.id===b.utilityId),m={id:C.uid(),account:a.name,date:choice.date,description:'Bolletta '+b.provider+(b.invoiceNo?' · '+b.invoiceNo:''),amount:-b.amount,type:'Spesa',category:(b.utilityType||u.type)==='Tassa rifiuti'?'Tasse':'Bollette',merchant:b.provider,security:'',items:[],billId:b.id,manualPayment:true,paymentRef:b.invoiceNo||'',...(b.docId?{docId:b.docId}:{})};s.movements.push(m);b.paymentId=m.id;b.paymentMode='manual'}
  validatePayments(s);return s;
 }
 function dedupePayments(rows,existing){let fresh=base.dedupe(rows,existing),freshSet=new Set(fresh),available=existing.filter(m=>m.manualPayment);for(const m of rows.filter(m=>!freshSet.has(m))){let i=available.findIndex(x=>x.id===m.id||C.key(x)===C.key(m));if(i>=0)available.splice(i,1)}return fresh.filter(m=>{let matches=available.map((x,i)=>({x,i})).filter(({x})=>x.account===m.account&&C.round(x.amount)===C.round(m.amount)&&Math.abs(day(x.date)-day(m.date))<=3&&(compact(x.paymentRef).length>=5?compact(m.description).includes(compact(x.paymentRef)):C.normalized(x.merchant).length>=3&&C.normalized(m.description+' '+m.merchant).includes(C.normalized(x.merchant))));if(matches.length!==1)return true;available.splice(matches[0].i,1);return false})}
-function parseBill(text,asOf){let lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean),dateRE=/\b(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|20\d{2}-\d{2}-\d{2})\b/,moneyRE=/[+\-]?\d{1,7}(?:[.,]\d{3})*[.,]\d{2}/g;
- const dateNear=re=>{let i=lines.findIndex(l=>re.test(C.normalized(l)));if(i<0)return'';let m=lines.slice(i,i+3).join(' ').match(dateRE);return m?C.isoDate(m[1],Number(asOf.slice(0,4))):''};
- let due=dateNear(/scadenza|scade il|pagare entro|entro il|data pagamento/),issued=dateNear(/data (?:di )?(?:emissione|fattura|documento)|emessa il/),info=providerInfo(text),provider=info?.provider||lines.find(l=>/[A-Za-zÀ-ÿ]{3}/.test(l)&&!/^fattura|^bolletta|^documento|^data|^totale|^importo|^cliente|^codice|^p\.?\s*iva|^partita|^iban/i.test(l))||'',invoice=text.match(/(?:fattura|bolletta|documento)\s*(?:n(?:umero)?\.?|nr\.?|numero)\s*[:#]?\s*([A-Z0-9][A-Z0-9/._-]{1,39})/i),amount=0;
- let totals=[];for(let i=0;i<lines.length;i++){let n=C.normalized(lines[i]);if(/annuo|annuale|storico|consumo|kwh|smc|riepilogo consumi|spesa annua/.test(n))continue;let rank=/totale da pagare|importo da pagare|da pagare|saldo da pagare|pagare entro/.test(n)?5:/totale bolletta|totale fattura|totale documento/.test(n)?3:/^totale\b/.test(n)&&!/imponibile|iva|consumi/.test(n)?1:0;if(rank){let values=lines[i].match(moneyRE);if(!values&&i+1<lines.length&&!/annuo|annuale|consumo|kwh|smc/.test(C.normalized(lines[i+1])))values=lines[i+1].match(moneyRE);if(values?.length)totals.push({rank,amount:C.money(values.at(-1))})}}if(totals.length){totals.sort((a,b)=>b.rank-a.rank);let highest=totals.filter(t=>t.rank===totals[0].rank);amount=highest.length===1||highest.every(t=>t.amount===highest[0].amount)?highest[0].amount:0;}
- return{provider:provider.slice(0,120),type:/vettore energetico\s*[:\-]?\s*energia elettrica/i.test(text)||/\bPOD\s*[:.]?\s*IT\d{3}[A-Z0-9]+/i.test(text)?'Energia elettrica':/vettore energetico\s*[:\-]?\s*gas naturale/i.test(text)||/\bPDR\s*[:.]?\s*\d{10,15}\b/i.test(text)?'Gas metano':info?.type||'Altra utenza',issued:issued||'',due:due||'',invoiceNo:invoice&&/\d/.test(invoice[1])?invoice[1]:'',amount,autoDebit:/addebito diretto|addebito sdd|domiciliazione|domiciliata|sepa direct/i.test(text),reference:(text.match(/\b(?:POD|PDR|codice cliente)\s*[:.]?\s*([A-Z0-9][A-Z0-9-]{5,30})/i)||[])[1]||''};
+function parseBill(text,asOf){
+ const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ const dateRE=/\b(?:20\d{2}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\b/g;
+ const dates=value=>(value.match(dateRE)||[]).map(date=>C.isoDate(date,Number(asOf.slice(0,4)))).filter(C.validDate);
+ const dateNear=label=>{
+  for(const [i,line] of lines.entries()){
+   const match=line.match(label);
+   if(!match)continue;
+   const suffix=line.slice(match.index+match[0].length);
+   const found=dates(suffix)[0]||dates(lines[i+1]?.match(/^\s*[:–-]?\s*\d[\d./-]*/)?.[0]||'')[0];
+   if(found)return found;
+  }
+  return '';
+ };
+ const due=dateNear(/\b(?:scadenza|scade\s+il|pagare\s+entro)\b/i);
+ const issued=dateNear(/\b(?:data\s+(?:di\s+)?(?:emissione|fattura|documento)|emessa\s+il)\b/i);
+ const info=providerInfo(text);
+ const issuer=lines.map(line=>line.match(/^(?:soggetto\s+emittente|emittente|emessa\s+da|fornitore)\s*[:–-]\s*(.+)/i)).find(Boolean)?.[1];
+ const provider=issuer||info?.provider||lines.find(line=>/[A-Za-zÀ-ÿ]{3}/.test(line)&&!/^(fattura|bolletta|documento|data|totale|importo|cliente|codice|p\.?\s*iva|partita|iban)/i.test(line))||'';
+ const invoice=text.match(/(?:fattura|bolletta|documento)\s*(?:n(?:umero)?\.?|nr\.?|numero)\s*[:#]?\s*([A-Z0-9][A-Z0-9/._-]{1,39})/i);
+ const excluded=/\b(?:annu\w*|storic\w*|consum\w*|kwh|smc|accont\w*|riepilog\w*|imponibile|iva)\b/;
+ const amounts=value=>Array.from(value.replace(dateRE,'').matchAll(/(?<![\d.,])[+-]?\d+(?:[.,\u00a0\u202f ]\d{3})*[.,]\d{2}(?![\d.,])/g),match=>C.money(match[0]));
+ const totals=[];
+ for(const [i,line] of lines.entries()){
+  const label=C.normalized(line);
+  if(excluded.test(label))continue;
+  const rank=/\b(?:totale da pagare|importo da pagare|saldo da pagare|da pagare|pagare entro)\b/.test(label)?3:/\b(?:totale bolletta|totale fattura|totale documento)\b/.test(label)?2:0;
+  if(!rank)continue;
+  const values=amounts(line);
+  const following=lines[i+1]||'';
+  if(!values.length&&/^(?:EURO?\s*|€\s*)?[+-]?\d[\d.,\u00a0\u202f ]*(?:\s*(?:EURO?|€))?$/i.test(following))values.push(...amounts(following));
+  if(values.length)totals.push({rank,values});
+ }
+ const highest=Math.max(0,...totals.map(total=>total.rank));
+ const best=totals.filter(total=>total.rank===highest);
+ const certain=highest===3&&best.every(total=>total.values.length===1&&total.values[0]>0&&total.values[0]===best[0].values[0]);
+ const explicitPower=/vettore energetico\s*[:–-]?\s*energia elettrica/i.test(text);
+ const explicitGas=/vettore energetico\s*[:–-]?\s*gas naturale/i.test(text);
+ const pod=(text.match(/\bPOD\s*[:.]?\s*(IT\d{3}[A-Z0-9]+)/i)||[])[1];
+ const pdr=(text.match(/\bPDR\s*[:.]?\s*(\d{10,15})\b/i)||[])[1];
+ const power=explicitPower||(!explicitGas&&!!pod);
+ const gas=explicitGas||(!explicitPower&&!!pdr);
+ const typeUncertain=(power&&gas)||(!power&&!gas&&(!info||info.type==='Energia e gas'));
+ const type=typeUncertain?'':power?'Energia elettrica':gas?'Gas metano':info.type;
+ const periodLine=lines.find(line=>/periodo (?:di )?(?:competenza|fatturazion\w*|riferimento)|consumi dal/i.test(line));
+ const followingPeriodLine=periodLine?lines[lines.indexOf(periodLine)+1]||'':'';
+ const periodContinuation=/^(?:(?:dal|al)\s+)?\d/i.test(followingPeriodLine)?followingPeriodLine:'';
+ const periodDates=periodLine?dates(periodLine+' '+periodContinuation):[];
+ return{provider:provider.slice(0,120),type,typeUncertain,issued,due,
+  periodStart:periodDates.length>=2?periodDates[0]:'',periodEnd:periodDates.length>=2?periodDates[1]:'',
+  invoiceNo:invoice&&/\d/.test(invoice[1])?invoice[1]:'',
+  amount:certain?best[0].values[0]:0,amountUncertain:!certain,
+  autoDebit:/addebito diretto|addebito sdd|domiciliazione|domiciliata|sepa direct/i.test(text),
+  reference:(power&&!gas?pod:gas&&!power?pdr:'')||(text.match(/\bcodice cliente\s*[:.]?\s*([A-Z0-9][A-Z0-9-]{5,30})/i)||[])[1]||''};
+}
+function billChoices(s,field){
+ const labels=field==='provider'?s.utilities.filter(u=>u.active!==false).map(u=>u.provider):
+  [...utilityTypes,...s.utilities.map(u=>u.type).filter(v=>!/^(metano|energia e gas)$/i.test(v||''))];
+ const overrides=s.billChoiceLabels?.[field]||[];
+ const hidden=new Set(overrides.filter(entry=>entry.hidden).map(entry=>C.normalized(entry.name)));
+ const names=new Map();
+ for(const name of [...labels,...overrides.filter(entry=>!entry.hidden).map(entry=>entry.name)]){
+  if(name&&!hidden.has(C.normalized(name)))names.set(C.normalized(name),name);
+ }
+ return [...names.values()];
+}
+function saveBillChoice(s,field,previous,value){
+ if(!['provider','type'].includes(field))throw Error('Elenco non valido.');
+ const name=value.trim();
+ if(!name||name.length>120)throw Error('Inserisci un nome valido.');
+ const key=C.normalized(name),oldKey=C.normalized(previous||'');
+ if(key!==oldKey&&billChoices(s,field).some(label=>C.normalized(label)===key))throw Error('Questa voce esiste già.');
+ s.billChoiceLabels??={};
+ const entries=(s.billChoiceLabels[field]||[]).filter(entry=>![key,oldKey].includes(C.normalized(entry.name)));
+ if(previous&&oldKey!==key)entries.push({name:previous,hidden:true});
+ entries.push({name,hidden:false});
+ s.billChoiceLabels[field]=entries;
+}
+function billScheduledDate(b){return b.scheduledForDue?b.due:''}
+function suggestBillUtility(utilities,read){
+ if(!read.provider||!read.type||read.typeUncertain)return undefined;
+ const providerKey=value=>C.normalized(providerInfo(value)?.provider||value);
+ const compatible=utilities.filter(u=>u.active!==false&&providerKey(u.provider)===providerKey(read.provider)&&C.normalized(u.type)===C.normalized(read.type));
+ if(!read.reference)return compatible.length===1?compatible[0]:undefined;
+ const exact=compatible.filter(u=>compact(u.reference)===compact(read.reference));
+ return exact.length===1?exact[0]:undefined;
 }
 function purchaseMacro(category,text=''){let n=C.normalized(category),t=C.normalized(text);if(n==='altro'||!n){n=C.normalized(C.categoryFor(text));let provider=providerInfo(text);if(provider)n=provider.type==='Tassa rifiuti'?'tasse':'bollette';else if(/servizio|commission[ei]|canone|abbonament|assicurazion/.test(t))n='servizi'}if(/alimentari/.test(n))return'Alimentari';if(/abbigliament/.test(n))return'Abbigliamento';if(/carburante|trasport|auto|multe/.test(n)||/telepass|pedaggio|parcheggio|carburante/.test(t))return'Spese auto e trasporti';if(/salute/.test(n))return'Salute';if(/ristorazione|ristoranti/.test(n))return'Ristorazione';if(/viaggi/.test(n))return'Viaggi';if(/tasse|tribut|impost/.test(n))return'Imposte e tasse';if(/bollette|casa|utenze/.test(n))return'Casa e utenze';if(/servizi|abbonament|bancar/.test(n))return'Servizi';return'Altre spese'}
 function spendPurchases(rows,f={}){return base.spend(rows,f).map(line=>{let category=line.category==='Altro'?C.categoryFor([line.name,line.movement?.description,line.merchant].join(' ')):line.category;return{...line,category,macro:purchaseMacro(category,line.name+' '+(line.merchant||''))}}).filter(line=>!f.macro||line.macro===f.macro)}
-function validatePayments(s){base.validate(s);if(!Array.isArray(s.utilities)||!Array.isArray(s.bills))throw Error('Archivio utenze e bollette non valido');let ids=new Set(),accounts=new Set(s.accounts.map(a=>a.id));for(const u of s.utilities){if(typeof u.id!=='string'||ids.has(u.id)||!u.name?.trim()||!u.provider?.trim()||(typeof u.type!=='string'||!u.type.trim()||u.type.length>120)||!accounts.has(u.accountId)||typeof u.autoDebit!=='boolean'||typeof u.managedExternally!=='boolean')throw Error('Utenza non valida o conto mancante');ids.add(u.id)}ids=new Set();let paymentIds=new Set();for(const b of s.bills){if(typeof b.id!=='string'||ids.has(b.id)||!s.utilities.some(u=>u.id===b.utilityId)||!accounts.has(b.accountId)||!b.provider?.trim()||(b.utilityType!==undefined&&(typeof b.utilityType!=='string'||!b.utilityType.trim()||b.utilityType.length>120))||!C.validDate(b.issued)||!C.validDate(b.due)||b.due<b.issued||!Number.isFinite(b.amount)||b.amount<=0)throw Error('Bolletta non valida: controlla utenza, conto, date e importo');ids.add(b.id);if(b.paymentId){if(paymentIds.has(b.paymentId)||!validPayment(s,b))throw Error('Pagamento di bolletta duplicato o non coerente');paymentIds.add(b.paymentId)}if(duplicateBill(s,b))throw Error('Bolletta duplicata')}return true}
+function validatePayments(s){base.validate(s);if(s.billChoiceLabels!==undefined){const labels=s.billChoiceLabels;if(!labels||typeof labels!=='object'||Array.isArray(labels)||Object.entries(labels).some(([field,entries])=>!['provider','type'].includes(field)||!Array.isArray(entries)||entries.some(entry=>!entry||typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>120||typeof entry.hidden!=='boolean')))throw Error('Elenchi bollette non validi');}if(!Array.isArray(s.utilities)||!Array.isArray(s.bills))throw Error('Archivio utenze e bollette non valido');let ids=new Set(),accounts=new Set(s.accounts.map(a=>a.id));for(const u of s.utilities){if(typeof u.id!=='string'||ids.has(u.id)||!u.name?.trim()||!u.provider?.trim()||(typeof u.type!=='string'||!u.type.trim()||u.type.length>120)||!accounts.has(u.accountId)||typeof u.autoDebit!=='boolean'||typeof u.managedExternally!=='boolean')throw Error('Utenza non valida o conto mancante');ids.add(u.id)}ids=new Set();let paymentIds=new Set();for(const b of s.bills){if(typeof b.id!=='string'||ids.has(b.id)||!s.utilities.some(u=>u.id===b.utilityId)||!accounts.has(b.accountId)||!b.provider?.trim()||(b.utilityType!==undefined&&(typeof b.utilityType!=='string'||!b.utilityType.trim()||b.utilityType.length>120))||!C.validDate(b.issued)||!C.validDate(b.due)||b.due<b.issued||!validBillPeriod(b)||!Number.isFinite(b.amount)||b.amount<=0)throw Error('Bolletta non valida: controlla utenza, conto, date e importo');ids.add(b.id);if(b.paymentId){if(paymentIds.has(b.paymentId)||!validPayment(s,b))throw Error('Pagamento di bolletta duplicato o non coerente');paymentIds.add(b.paymentId)}if(duplicateBill(s,b,false))throw Error('Bolletta duplicata')}return true}
 function mergePayments(current,incoming){let cur=migratePayments(current),inc=migratePayments(incoming);validatePayments(inc);let s=base.mergeCopy(cur,inc),accountMap=new Map(inc.accounts.map(a=>[a.id,s.accounts.find(x=>x.name===a.name)?.id])),utilityMap=new Map();s.utilities=structuredClone(cur.utilities);s.bills=structuredClone(cur.bills);
+ for(const field of ['provider','type']){
+  const incomingEntries=inc.billChoiceLabels?.[field]||[];
+  if(!incomingEntries.length)continue;
+  s.billChoiceLabels??={};
+  const currentEntries=s.billChoiceLabels[field]||[];
+  const keys=new Set(currentEntries.map(entry=>C.normalized(entry.name)));
+  s.billChoiceLabels[field]=[...currentEntries,...incomingEntries.filter(entry=>!keys.has(C.normalized(entry.name)))];
+ }
  for(const u of inc.utilities){let mapped={...u,accountId:accountMap.get(u.accountId)},found=s.utilities.find(x=>x.id===u.id||(C.normalized(x.provider)===C.normalized(u.provider)&&x.type===u.type&&x.accountId===mapped.accountId));if(found)utilityMap.set(u.id,found.id);else{s.utilities.push(mapped);utilityMap.set(u.id,mapped.id)}}
  for(const b of inc.bills){let mapped={...b,accountId:accountMap.get(b.accountId),utilityId:utilityMap.get(b.utilityId)};if(s.bills.some(x=>x.id===b.id)||duplicateBill(s,mapped))continue;if(mapped.paymentId&&!s.movements.some(m=>m.id===mapped.paymentId))delete mapped.paymentId;s.bills.push(mapped)}s=reconcileBills(s);validatePayments(s);return s;
 }
 function resetPayments(input,names){let s=base.reset(input,names),ids=new Set(s.accounts.filter(a=>names.includes(a.name)).map(a=>a.id));s.bills=s.bills.filter(b=>!ids.has(b.accountId));return reconcileBills(s)}
-Object.assign(C,{consolidateUtilityContracts,utilityTypes,purchaseMacros,providerInfo,upgradePayments,billAccount,validPayment,billCandidates,reconcileBills,billStatus,duplicateBill,registerBill,confirmBillPayment,parseBill,purchaseMacro,migrate:migratePayments,validate:validatePayments,mergeCopy:mergePayments,dedupe:dedupePayments,spendLines:spendPurchases,resetAccounts:resetPayments,clearTrialData:s=>{let next=base.clear(s);next.bills=[];next.utilities=[];return next}});
+Object.assign(C,{consolidateUtilityContracts,utilityTypes,purchaseMacros,providerInfo,upgradePayments,billAccount,validPayment,billCandidates,reconcileBills,billStatus,duplicateBill,registerBill,confirmBillPayment,parseBill,billScheduledDate,suggestBillUtility,billChoices,saveBillChoice,purchaseMacro,migrate:migratePayments,validate:validatePayments,mergeCopy:mergePayments,dedupe:dedupePayments,spendLines:spendPurchases,resetAccounts:resetPayments,clearTrialData:s=>{let next=base.clear(s);next.bills=[];next.utilities=[];return next}});
 if(typeof module!=='undefined')module.exports=C;
 })(globalThis);

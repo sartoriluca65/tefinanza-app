@@ -62,3 +62,84 @@ test('Consolidamento tre Gestione Ambiente e scissione Engie conserva movimenti 
  assert.deepEqual(next.movements,s.movements);
  assert.deepEqual(C.consolidateUtilityContracts(next),next);
 });
+
+test('Un importo sospetto lascia il totale vuoto e richiede verifica',()=>{
+ for(const text of [
+  'Totale acconti 4.000,00 EUR',
+  'Totale riepilogo 4.000,00 EUR',
+  'Totale da pagare\nStorico 4.000,00 EUR',
+  'Totale da pagare\n4.000,25 Smc',
+  'Totale da pagare 83,24 EUR 4.000,00 EUR',
+  'Totale da pagare 83,24 EUR\nImporto da pagare 92,15 EUR'
+ ]){
+  const bill=C.parseBill(text,date);
+  assert.equal(bill.amount,0,text);
+  assert.equal(bill.amountUncertain,true,text);
+ }
+ const bill=C.parseBill('Totale da pagare\n83,24 EUR',date);
+ assert.equal(bill.amount,83.24);
+ assert.equal(bill.amountUncertain,false);
+ assert.equal(C.parseBill('Totale da pagare\n1 083,24 euro',date).amount,1083.24);
+});
+
+test('Scadenza, emissione e periodo di competenza restano distinti',()=>{
+ const bill=C.parseBill('Data pagamento 12/11/2026\nData di emissione 01/11/2026\nScadenza 25/11/2026\nPeriodo di competenza dal 01/09/2026 al 31/10/2026',date);
+ assert.equal(bill.issued,'2026-11-01');
+ assert.equal(bill.due,'2026-11-25');
+ assert.equal(bill.periodStart,'2026-09-01');
+ assert.equal(bill.periodEnd,'2026-10-31');
+ assert.equal(C.parseBill('Data pagamento 12/11/2026',date).due,'');
+});
+
+test('Contratto proposto per fornitore, servizio e riferimento',()=>{
+ const gas=C.parseBill('Engie\nVettore energetico: gas naturale\nPOD: IT001E12345678\nPDR: 12345678901234',date);
+ const power=C.parseBill('Engie\nVettore energetico: energia elettrica\nPOD: IT001E12345678',date);
+ const contracts=[
+  {id:'e',provider:'Engie',type:'Energia elettrica',reference:'IT001E12345678'},
+  {id:'g',provider:'Engie',type:'Gas metano',reference:'12345678901234'}
+ ];
+ assert.equal(C.suggestBillUtility(contracts,gas).id,'g');
+ assert.equal(C.suggestBillUtility(contracts.slice().reverse(),power).id,'e');
+ assert.equal(C.suggestBillUtility(contracts,{...gas,reference:'99999999999'}),undefined);
+ const mixed=C.parseBill('Engie\nVettore energetico: gas naturale\nVettore energetico: energia elettrica',date);
+ assert.equal(mixed.typeUncertain,true);
+ assert.equal(C.suggestBillUtility(contracts,mixed),undefined);
+});
+
+test('Elenchi personalizzati e rinomine sopravvivono a ripristino e fusione',()=>{
+ const state=C.migrate({});
+ const accountId=state.accounts[0].id;
+ state.utilities.push({id:'u',name:'Casa',provider:'Fornitore storico',type:'Altra utenza',accountId,autoDebit:false,managedExternally:false});
+ C.saveBillChoice(state,'provider','Fornitore storico','Fornitore corretto');
+ C.saveBillChoice(state,'type','Altra utenza','Riscaldamento condominiale');
+ const imported=C.migrate(JSON.parse(JSON.stringify(state)));
+ for(const restored of [imported,C.mergeCopy(C.migrate({}),imported)]){
+  assert.ok(C.billChoices(restored,'provider').includes('Fornitore corretto'));
+  assert.ok(!C.billChoices(restored,'provider').includes('Fornitore storico'));
+  assert.ok(C.billChoices(restored,'type').includes('Riscaldamento condominiale'));
+  assert.equal(restored.utilities.find(u=>u.id==='u').provider,'Fornitore storico');
+  assert.equal(restored.utilities.find(u=>u.id==='u').type,'Altra utenza');
+ }
+});
+
+test('Programmazione modificabile, doppioni tra contratti e pagamento effettivo',()=>{
+ let s=C.migrate({});
+ const a=s.accounts[0],due='2026-11-25';
+ s.utilities=['g','e'].map(id=>({id,name:id,provider:'Engie',type:'Gas metano',accountId:a.id,autoDebit:false,managedExternally:false}));
+ const bill={id:'b',utilityId:'g',provider:'Engie',utilityType:'Gas metano',invoiceNo:'2026-123',issued:'2026-11-01',due,amount:83.24,accountId:a.id};
+ s=C.registerBill(s,bill);
+ const before=s.movements.length;
+ assert.equal(C.billScheduledDate(s.bills[0]),'');
+ s=C.registerBill(s,{...bill,scheduledForDue:true});
+ assert.equal(C.billScheduledDate(s.bills[0]),due);
+ assert.equal(s.bills.length,1);
+ assert.equal(C.billStatus(s,s.bills[0],due).paid,false);
+ assert.equal(s.movements.length,before);
+ assert.throws(()=>C.registerBill(s,{...bill,id:'dup',utilityId:'e'}),/già registrata/);
+ assert.throws(()=>C.registerBill(s,{...bill,periodStart:due,periodEnd:date}),/periodo/);
+ s=C.confirmBillPayment(s,'b',{allowNew:true,date:'2026-11-26'},'2026-11-26');
+ assert.equal(s.movements.length,before+1);
+ assert.equal(s.movements.at(-1).date,'2026-11-26');
+ assert.equal(C.billScheduledDate(s.bills[0]),due);
+ assert.equal(C.confirmBillPayment(s,'b',{allowNew:true,date:'2026-11-26'},'2026-11-26').movements.length,before+1);
+});

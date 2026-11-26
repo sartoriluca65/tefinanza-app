@@ -25,3 +25,4 @@ fi
 node tools/accounting/lifecycle.browser.cjs
 node tools/accounting/income-transfer.browser.cjs
 node tools/accounting/allocated-transfer.browser.cjs
+node tools/accounting/bills.browser.cjs
