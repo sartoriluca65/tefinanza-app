@@ -55,3 +55,18 @@ test('Trasferisce l’intero saldo ADA con sei decimali e aggiunge al saldo di a
  C.validateAccountingChanges(before,s);
  assert.equal(C.accounting.journal(s,date).trialBalance,0);
 });
+test('Rettifica del costo datata anche dopo un trasferimento, senza cambiare quantità, prezzo o cassa',()=>{
+ const s=fixture();
+ W.transferSecurities(s,{positionId:'lot',date,to:'Broker B',qty:3});
+ const before=structuredClone(s),received=s.positions[1],nextDate='2026-11-28';
+ W.updatePositionCost(s,received.id,4.125,nextDate);
+ assert.deepEqual([received.qty,received.cost,received.bookCost,received.price,received.costAsOf],[3,4.125,12.38,6,nextDate]);
+ C.validateAccountingChanges(before,s);
+ assert.equal(C.accounting.journal(s,nextDate).netWorth,160);
+ const restored=C.migrate(JSON.parse(JSON.stringify(s)));
+ const row=restored.movements.at(-1);
+ assert.equal(row.date,nextDate);
+ assert.equal(W.undoTradePosition(restored,row).ok,true);
+ restored.movements.pop();
+ assert.deepEqual(restored.positions,before.positions);
+});

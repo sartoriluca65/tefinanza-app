@@ -107,6 +107,19 @@ function rememberChoice(s,kind,value){
   saved.descriptions=labels([...saved.descriptions,label]);
  }else saved.merchants=unique([...saved.merchants,label],'merchant');
 }
+function updatePositionCost(s,id,cost,date){
+ const C=root.TF||(typeof require==='function'?require('./core.js'):null);
+ const p=s.positions.find(position=>position.id===id);
+ if(!p||!(p.qty>0)||!C.validDate(date)||!Number.isFinite(cost)||cost<0)throw Error('Controlla il costo, la data e la quantità della posizione.');
+ const rows=s.movements.filter(m=>m.positionApplied&&m.positionAccount===p.account&&m.positionSymbol===p.symbol);
+ if(rows.some(m=>m.date>date))throw Error('Usa una data uguale o successiva all’ultima operazione su questa posizione.');
+ const book=Money.multiply(p.qty,cost);
+ const positionAppliedAt=new Date(Math.max(Date.now(),...rows.map(m=>(Date.parse(m.positionAppliedAt)||0)+1))).toISOString();
+ s.movements.push({id:C.uid(),type:'Investimento',date,description:'Rettifica manuale costo medio',amount:0,account:p.account,
+  category:'Investimenti',security:p.symbol,items:[],relatedAccountId:'none',costAdjustment:book,positionApplied:true,
+  positionAccount:p.account,positionSymbol:p.symbol,positionBefore:structuredClone(p),positionAppliedAt});
+ Object.assign(p,{cost,bookCost:book,costKnown:true,costAsOf:date});
+}
 function transferSecurities(s,{positionId,to,date,qty,feeQty=0,fee=0,feeAccount}){
  const C=root.TF||(typeof require==='function'?require('./core.js'):null);
  const from=s.positions.find(p=>p.id===positionId);
@@ -248,5 +261,5 @@ function incomeTransfer(s,m,C){
  return updated.movements.map(row=>row.transferId===transferId?{...row,id:previous.find(old=>Math.sign(old.amount)===Math.sign(row.amount))?.id||row.id,incomeTransferFor:m.id}:row);
 }
 function setClosed(s,id,closed,date){const a=s.accounts.find(a=>a.id===id);if(!a)throw Error('Conto non trovato');a.closed=!!closed;if(closed)a.closedAt=date;else delete a.closedAt;return s}
-const api={rememberChoice,transferSecurities,allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
+const api={updatePositionCost,rememberChoice,transferSecurities,allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
