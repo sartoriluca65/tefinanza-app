@@ -1,0 +1,45 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const C=require('../core.js'),W=require('../workflows.js');
+const date='2026-11-27';
+function fixture(kind='Cripto'){
+ const s=C.migrate({accounts:['Broker A','Broker B','Banca'].map((name,i)=>({
+  id:'account-'+i,name,bank:name,kind:i===2?'Conto corrente':kind,opening:i===2?100:0
+ }))});
+ s.positions.push({id:'lot',account:'Broker A',symbol:'ADA',name:'Cardano',qty:10,cost:5,bookCost:50,price:6,priceSource:'manual',asOf:date});
+ return s;
+}
+test('Trasferimento con commissione in cripto conserva il costo, il giornale quadra e si può annullare',()=>{
+ const before=fixture(),s=structuredClone(before);
+ W.transferSecurities(s,{positionId:'lot',date,to:'Broker B',qty:3.25,feeQty:.25});
+ C.validate(s);
+ C.validateAccountingChanges(before,s);
+ assert.deepEqual(s.positions.map(p=>[p.qty,p.bookCost]),[[6.5,32.5],[3.25,16.25]]);
+ assert.equal(C.accounting.journal(s,date).netWorth,158.5);
+ const saved=C.migrate(JSON.parse(JSON.stringify(s)));
+ C.validate(saved);
+ assert.equal(C.accounting.journal(saved,date).trialBalance,0);
+ assert.throws(()=>C.validate({...s,movements:s.movements.slice(0,1)}),/incompleto/);
+ for(const row of s.movements)assert.equal(W.undoTradePosition(s,row).ok,true);
+ s.movements=[];
+ assert.deepEqual(s,before);
+ C.validateAccountingChanges(saved,s);
+});
+test('Una commissione in euro si addebita una volta sola e una quantità insufficiente viene rifiutata',()=>{
+ const before=fixture('Titoli'),s=structuredClone(before),args={positionId:'lot',date,to:'Broker B',fee:3.5,feeAccount:'Banca'};
+ assert.throws(()=>W.transferSecurities(s,{...args,qty:11}),/insufficiente/);
+ assert.deepEqual(s,before);
+ W.transferSecurities(s,{...args,qty:4});
+ C.validateAccountingChanges(before,s);
+ assert.deepEqual(s.movements.map(m=>m.amount),[0,0,-3.5]);
+ assert.equal(C.accounting.journal(s,date).netWorth,156.5);
+});
+test('La causale esplicita resta nell’elenco anche se coincide con un negozio',()=>{
+ const s=fixture();
+ W.rememberChoice(s,'merchants','Farmacia Rossi');
+ W.rememberChoice(s,'descriptions','Farmacia Rossi');
+ W.remember(s);
+ const restored=C.migrate(JSON.parse(JSON.stringify(s)));
+ assert.ok(W.choices(restored).descriptions.includes('Farmacia Rossi'));
+ assert.ok(W.choices(restored).merchants.includes('Farmacia Rossi'));
+});

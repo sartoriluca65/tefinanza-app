@@ -74,7 +74,7 @@ function separateChoices(s,saved){
   const reason=/^(?:acquist[oi]|vendit[ae]|spes[ae]|pagamento|acconto|addebito|accredito|regalo|donazione|rimborso|bolletta|bonifico|rata|ricarica|canone|abbonamento|contribut[oi]|stipendio|pensione|giroconto|prelievo|versamento|interessi|dividendi)\b/i.test(label);
   const alias=aliases.some(([,name])=>normalized===key(name))||['spar','amzn','amex','ipertosano','acqueve'].includes(normalized);
   const business=/^(?:farmacia|supermercato|ipermercato|ristorante|pizzeria|trattoria|bar|negozio|ferramenta|panificio|distributore)\s+\S/i.test(label)||/\b(?:s\.?r\.?l\.?|s\.?p\.?a\.?|s\.?n\.?c\.?)$/i.test(label);
-  if(!reason&&(known.has(normalized)||alias||business))merchants.push(label);else descriptions.push(label);
+  if(!reason&&!(saved.explicitDescriptions||[]).some(value=>key(value)===normalized)&&(known.has(normalized)||alias||business))merchants.push(label);else descriptions.push(label);
  }
  return {...saved,descriptions:labels([...descriptions,...(saved.reasonCatalogVersion>=1?[]:defaultDescriptions)]),merchants:unique(merchants,'merchant'),providers:unique(saved.providers||[],'merchant'),reasonCatalogVersion:1};
 }
@@ -96,6 +96,53 @@ function remember(s){
  };
  s.savedChoices=separateChoices(s,saved);
  return s;
+}
+function rememberChoice(s,kind,value){
+ const label=String(value||'').trim().replace(/\s+/g,' ');
+ if(!label)return;
+ remember(s);
+ const saved=s.savedChoices;
+ if(kind==='descriptions'){
+  saved.explicitDescriptions=labels([...(saved.explicitDescriptions||[]),label]);
+  saved.descriptions=labels([...saved.descriptions,label]);
+ }else saved.merchants=unique([...saved.merchants,label],'merchant');
+}
+function transferSecurities(s,{positionId,to,date,qty,feeQty=0,fee=0,feeAccount}){
+ const C=root.TF||(typeof require==='function'?require('./core.js'):null);
+ const from=s.positions.find(p=>p.id===positionId);
+ const source=s.accounts.find(a=>a.name===from?.account),target=s.accounts.find(a=>a.name===to);
+ const eligible=a=>a&&!a.closed&&['Titoli','Cripto'].includes(a.kind);
+ if(!eligible(source)||!eligible(target)||source===target)throw Error('Scegli due conti titoli o cripto aperti e diversi.');
+ if(!C.validDate(date)||!Number.isFinite(qty)||qty<=0||!Number.isFinite(feeQty)||feeQty<0)throw Error('Controlla data e quantità.');
+ if(Money.cents(fee)<0||(fee>0&&feeQty>0))throw Error('Indica la commissione in euro oppure in cripto.');
+ if(feeQty>0&&source.kind!=='Cripto'&&target.kind!=='Cripto')throw Error('La commissione in unità è riservata ai trasferimenti cripto.');
+ if(fee>0&&!s.accounts.some(a=>a.name===feeAccount&&!a.closed))throw Error('Scegli un conto aperto per la commissione in euro.');
+ const debitQty=Money.sum([qty,feeQty]);
+ if(Money.compare(debitQty,from.qty)>0)throw Error('Quantità disponibile insufficiente per trasferimento e commissione.');
+ const matches=s.positions.filter(p=>p.account===to&&key(p.symbol)===key(from.symbol));
+ if(matches.length>1||s.positions.filter(p=>p.account===from.account&&key(p.symbol)===key(from.symbol)).length>1)throw Error('Prima risolvi le posizioni duplicate per questo simbolo.');
+ const dest=matches[0];
+ const prior=s.movements.filter(m=>m.positionApplied&&((m.positionAccount===source.name&&m.positionSymbol===from.symbol)||(m.positionAccount===to&&m.positionSymbol===(dest?.symbol||from.symbol))));
+ if(prior.some(m=>m.date>date))throw Error('La data precede un’operazione già registrata sullo stesso titolo.');
+ const appliedAt=new Date(Math.max(Date.now(),...prior.map(m=>(Date.parse(m.positionAppliedAt)||0)+1))).toISOString();
+ const known=from.costKnown!==false,sourceBook=known?C.positionCost(from):0;
+ const removed=Money.allocate(sourceBook,debitQty,from.qty),moved=Money.allocate(removed,qty,debitQty);
+ const id=C.uid(),base={date,security:from.symbol,type:'Investimento',category:'Investimenti',amount:0,items:[],securityUnitPrice:0,positionApplied:true,positionAppliedAt:appliedAt,securityTransferId:id,securityTransferCost:known?moved:null,relatedAccountId:'none'};
+ const out={...base,id,description:'Trasferimento titoli verso '+to,account:source.name,positionAccount:source.name,positionSymbol:from.symbol,positionBefore:structuredClone(from),securityQty:debitQty,securityFeeQty:feeQty,tradeSide:'sell',tradeCommission:fee,commissionAccount:feeAccount||source.name};
+ const incoming={...base,id:C.uid(),description:'Trasferimento titoli da '+source.name,account:to,positionAccount:to,positionSymbol:dest?.symbol||from.symbol,positionBefore:dest?structuredClone(dest):null,securityQty:qty,tradeSide:'buy',tradeCommission:0};
+ const balance=Money.sub(from.qty,debitQty);
+ from.qty=balance;
+ if(known){from.bookCost=Money.exactSum([sourceBook,-removed]);from.cost=balance?from.bookCost/balance:0;out.positionCostRemoved=removed;}
+ const received=dest||{...from,id:C.uid(),account:to,qty:0};
+ if(!dest)s.positions.push(received);
+ const oldQty=received.qty,destKnown=known&&(!oldQty||received.costKnown!==false);
+ const destBook=destKnown&&oldQty?C.positionCost(received):0;
+ received.qty=Money.sum([oldQty,qty]);
+ received.costKnown=destKnown;
+ if(destKnown){received.bookCost=Money.exactSum([destBook,moved]);received.cost=received.bookCost/received.qty;}
+ else{delete received.bookCost;}
+ s.movements.push(out,incoming);
+ if(fee>0)s.movements.push({id:C.uid(),date,account:feeAccount,description:'Commissione trasferimento titoli',amount:-fee,type:'Spesa',category:'Spese bancarie',items:[],security:from.symbol,relatedAccountId:'none',commissionFor:id});
 }
 function trade({qty,unitPrice,total,commission=0,side='buy',changed='total',amountBasis='gross'}){try{if(!['buy','sell'].includes(side))return null;
  qty=Number(qty);unitPrice=Number(unitPrice);total=Number(total);commission=commission===''?0:Number(commission);if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(commission)||commission<0)return null;
@@ -201,5 +248,5 @@ function incomeTransfer(s,m,C){
  return updated.movements.map(row=>row.transferId===transferId?{...row,id:previous.find(old=>Math.sign(old.amount)===Math.sign(row.amount))?.id||row.id,incomeTransferFor:m.id}:row);
 }
 function setClosed(s,id,closed,date){const a=s.accounts.find(a=>a.id===id);if(!a)throw Error('Conto non trovato');a.closed=!!closed;if(closed)a.closedAt=date;else delete a.closedAt;return s}
-const api={allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
+const api={rememberChoice,transferSecurities,allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
