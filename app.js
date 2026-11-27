@@ -381,6 +381,9 @@ function rememberMovementChoices(s,{description,merchant,category}){
   else s.hiddenCategories=(s.hiddenCategories||[]).filter(value=>value!==existing);
  }
 }
+function purchasePriceLabel(position){
+ return position&&position.costKnown!==false&&Number.isFinite(position.cost)?num(position.cost)+' € per unità':'Non registrato';
+}
 function openSecurityTransfer(fromMovement=false){
  const accounts=state.accounts.filter(a=>!a.closed&&['Titoli','Cripto'].includes(a.kind));
  const positions=state.positions.filter(p=>p.qty>0&&accounts.some(a=>a.name===p.account));
@@ -397,6 +400,7 @@ function openSecurityTransfer(fromMovement=false){
   <label data-euro-fee hidden>Spese EUR <input name="fee" type="number" min="0.01" step=".01"></label>
   <label data-euro-fee hidden>Conto di addebito<select name="feeAccount">${options(state.accounts.filter(a=>!a.closed).map(a=>a.name),'','Scegli il conto…')}</select></label>
   <label data-crypto-fee hidden>Unità addebitate per la commissione <input name="feeQty" type="number" min="0" step="any"></label></div>
+  <p class="notice" id="transferPurchasePrice" role="status"></p>
   <p class="small">Se paghi in cripto, dal conto di partenza escono la quantità accreditata più le unità della commissione.</p>
   <p data-save-status class="inline-error" role="status"></p>
   <div class="dialog-actions"><button class="btn" type="button" id="cancelSecurityTransfer">Annulla</button><button class="btn primary" type="submit">Salva trasferimento</button></div></form>`);
@@ -412,6 +416,8 @@ function openSecurityTransfer(fromMovement=false){
    fields.positionId.innerHTML=positions.filter(p=>p.account===from).map(p=>`<option value="${esc(p.id)}">${esc(p.symbol+' · disponibili '+p.qty)}</option>`).join('');
    fields.to.dataset.source=from;
   }
+  const selectedPosition=positions.find(p=>p.id===fields.positionId.value);
+  $('#transferPurchasePrice').textContent='Prezzo medio di acquisto nel conto di partenza · '+purchasePriceLabel(selectedPosition);
   fields.to.required=true;
   const cryptoFee=accounts.some(a=>a.kind==='Cripto'&&[from,fields.to.value].includes(a.name));
   fields.feeMode.querySelector('[value="crypto"]').disabled=!cryptoFee;
@@ -443,6 +449,11 @@ function showSecurityTransfer(id){
  const fee=state.movements.find(m=>m.commissionFor===out.id);
  modal(`<h2>Trasferimento titoli o cripto</h2><p>${esc(dateLabel(out.date))} · ${esc(out.security)}</p>
   <p>Uscita da ${esc(out.account)} <b>${out.securityQty}</b><br>Accredito in ${esc(incoming.account)} <b>${incoming.securityQty}</b></p>
+  <dl id="savedTransferPurchasePrice">
+   <dt>Prezzo medio di acquisto alla partenza</dt><dd>${esc(purchasePriceLabel(out.positionBefore))}</dd>
+   <dt>Costo di acquisto attribuito alle unità trasferite</dt>
+   <dd>${Number.isFinite(incoming.securityTransferCost)?euro(incoming.securityTransferCost):'Non registrato'}</dd>
+  </dl>
   <p>Commissione ${out.securityFeeQty?esc(out.securityFeeQty+' '+out.security):fee?euro(-fee.amount)+' da '+esc(fee.account):'nessuna'}</p>
   <div class="dialog-actions"><button type="button" class="btn" id="deleteSecurityTransfer">Annulla trasferimento</button><button type="button" class="btn" data-close>Chiudi</button></div>`);
  $('#deleteSecurityTransfer').onclick=async ()=>{
