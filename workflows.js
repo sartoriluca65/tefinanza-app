@@ -117,7 +117,7 @@ function transferSecurities(s,{positionId,to,date,qty,feeQty=0,fee=0,feeAccount}
  if(Money.cents(fee)<0||(fee>0&&feeQty>0))throw Error('Indica la commissione in euro oppure in cripto.');
  if(feeQty>0&&source.kind!=='Cripto'&&target.kind!=='Cripto')throw Error('La commissione in unità è riservata ai trasferimenti cripto.');
  if(fee>0&&!s.accounts.some(a=>a.name===feeAccount&&!a.closed))throw Error('Scegli un conto aperto per la commissione in euro.');
- const debitQty=Money.sum([qty,feeQty]);
+ const debitQty=Money.add(qty,feeQty);
  if(Money.compare(debitQty,from.qty)>0)throw Error('Quantità disponibile insufficiente per trasferimento e commissione.');
  const matches=s.positions.filter(p=>p.account===to&&key(p.symbol)===key(from.symbol));
  if(matches.length>1||s.positions.filter(p=>p.account===from.account&&key(p.symbol)===key(from.symbol)).length>1)throw Error('Prima risolvi le posizioni duplicate per questo simbolo.');
@@ -137,7 +137,7 @@ function transferSecurities(s,{positionId,to,date,qty,feeQty=0,fee=0,feeAccount}
  if(!dest)s.positions.push(received);
  const oldQty=received.qty,destKnown=known&&(!oldQty||received.costKnown!==false);
  const destBook=destKnown&&oldQty?C.positionCost(received):0;
- received.qty=Money.sum([oldQty,qty]);
+ received.qty=Money.add(oldQty,qty);
  received.costKnown=destKnown;
  if(destKnown){received.bookCost=Money.exactSum([destBook,moved]);received.cost=received.bookCost/received.qty;}
  else{delete received.bookCost;}

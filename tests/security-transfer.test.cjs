@@ -43,3 +43,15 @@ test('La causale esplicita resta nell’elenco anche se coincide con un negozio'
  assert.ok(W.choices(restored).descriptions.includes('Farmacia Rossi'));
  assert.ok(W.choices(restored).merchants.includes('Farmacia Rossi'));
 });
+test('Trasferisce l’intero saldo ADA con sei decimali e aggiunge al saldo di arrivo senza arrotondare',()=>{
+ const before=fixture(),source=before.positions[0];
+ source.qty=558.418711;
+ before.positions.push({...source,id:'existing',account:'Broker B',qty:.000019,bookCost:0,cost:0});
+ const s=structuredClone(before);
+ W.transferSecurities(s,{positionId:'lot',date,to:'Broker B',qty:555.418711,feeQty:3});
+ assert.deepEqual(s.positions.map(p=>p.qty),[0,555.41873]);
+ assert.deepEqual(s.movements.map(m=>m.securityQty),[558.418711,555.418711]);
+ C.validate(s);
+ C.validateAccountingChanges(before,s);
+ assert.equal(C.accounting.journal(s,date).trialBalance,0);
+});
