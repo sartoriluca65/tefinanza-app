@@ -82,3 +82,18 @@ test('Costo di acquisto 112,70 e valore attuale 77,76 danno una perdita di 34,94
  assert.equal(C.accounting.exactSum([C.positionValue(received),-C.positionCost(received)]),-34.94);
  assert.equal(received.qty,3);
 });
+test('Una posizione Binance già collegata può essere riconciliata e trasferita con il costo verificato',()=>{
+ const s=fixture();
+ W.updatePositionCost(s,'lot',5,date);
+ const previous=structuredClone(s);
+ W.updatePositionCost(s,'lot',.373205,date,'unit',562.69318);
+ C.validateAccountingChanges(previous,s);
+ assert.equal(s.positions[0].qty,562.69318);
+ assert.equal(C.positionCost(s.positions[0]),210);
+ const reconciled=structuredClone(s);
+ W.transferSecurities(s,{positionId:'lot',date,to:'Broker B',qty:559.69318,feeQty:3});
+ C.validateAccountingChanges(reconciled,s);
+ assert.equal(s.positions[0].qty,0);
+ assert.equal(s.positions[1].qty,559.69318);
+ assert.equal(C.accounting.journal(s,date).trialBalance,0);
+});

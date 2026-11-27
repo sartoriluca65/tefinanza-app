@@ -107,20 +107,21 @@ function rememberChoice(s,kind,value){
   saved.descriptions=labels([...saved.descriptions,label]);
  }else saved.merchants=unique([...saved.merchants,label],'merchant');
 }
-function updatePositionCost(s,id,cost,date,basis='unit'){
+function updatePositionCost(s,id,cost,date,basis='unit',verifiedQty){
  const C=root.TF||(typeof require==='function'?require('./core.js'):null);
  const p=s.positions.find(position=>position.id===id);
- if(!p||!(p.qty>0)||!C.validDate(date)||!Number.isFinite(cost)||cost<0)throw Error('Controlla il costo, la data e la quantità della posizione.');
+ const qty=verifiedQty??p?.qty;
+ if(!p||!Number.isFinite(qty)||qty<0||(verifiedQty===undefined&&!(qty>0))||!C.validDate(date)||!Number.isFinite(cost)||cost<0)throw Error('Controlla il costo, la data e la quantità della posizione.');
  const rows=s.movements.filter(m=>m.positionApplied&&m.positionAccount===p.account&&m.positionSymbol===p.symbol);
  if(rows.some(m=>m.date>date))throw Error('Usa una data uguale o successiva all’ultima operazione su questa posizione.');
- const book=basis==='total'?cost:Money.multiply(p.qty,cost);
+ const book=basis==='total'?cost:Money.multiply(qty,cost);
  Money.cents(book);
- if(basis==='total')cost=book/p.qty;
+ if(basis==='total')cost=book/qty;
  const positionAppliedAt=new Date(Math.max(Date.now(),...rows.map(m=>(Date.parse(m.positionAppliedAt)||0)+1))).toISOString();
- s.movements.push({id:C.uid(),type:'Investimento',date,description:'Rettifica manuale costo medio',amount:0,account:p.account,
-  category:'Investimenti',security:p.symbol,items:[],relatedAccountId:'none',costAdjustment:book,positionApplied:true,
+ s.movements.push({id:C.uid(),type:'Investimento',date,description:verifiedQty!==undefined?'Rettifica manuale posizione':'Rettifica manuale costo medio',amount:0,account:p.account,
+  category:'Investimenti',security:p.symbol,items:[],relatedAccountId:'none',costAdjustment:book,...(verifiedQty!==undefined?{positionQtyAfter:qty}:{}),positionApplied:true,
   positionAccount:p.account,positionSymbol:p.symbol,positionBefore:structuredClone(p),positionAppliedAt});
- Object.assign(p,{cost,bookCost:book,costKnown:true,costAsOf:date});
+ Object.assign(p,{qty,cost,bookCost:book,costKnown:true,costAsOf:date});
 }
 function updatePositionValue(s,id,price,date){
  const C=root.TF||(typeof require==='function'?require('./core.js'):null);
