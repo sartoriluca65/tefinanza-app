@@ -70,3 +70,15 @@ test('Rettifica del costo datata anche dopo un trasferimento, senza cambiare qua
  restored.movements.pop();
  assert.deepEqual(restored.positions,before.positions);
 });
+test('Costo di acquisto 112,70 e valore attuale 77,76 danno una perdita di 34,94',()=>{
+ const s=fixture();
+ W.transferSecurities(s,{positionId:'lot',date,to:'Broker B',qty:3});
+ const received=s.positions[1],before=structuredClone(s);
+ W.updatePositionCost(s,received.id,112.70,date,'total');
+ W.updatePositionValue(s,received.id,25.92,date);
+ C.validateAccountingChanges(before,s);
+ assert.equal(C.positionCost(received),112.70);
+ assert.equal(C.positionValue(received),77.76);
+ assert.equal(C.accounting.exactSum([C.positionValue(received),-C.positionCost(received)]),-34.94);
+ assert.equal(received.qty,3);
+});
