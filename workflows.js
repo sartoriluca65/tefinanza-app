@@ -216,6 +216,60 @@ function tradePosition(s,m,previous=null){
  m.positionApplied=true;m.positionAccount=account.name;m.positionSymbol=position.symbol;m.positionBefore=before;m.positionSide=side;m.positionAppliedAt=new Date(Math.max(Date.now(),latest+1)).toISOString();
  return{ok:true,applied:true,account:account.name};
 }
+function applyTradeInOrder(s,m,previous=null){
+ const account=tradePositionAccount(s,m);
+ if(!account)return tradePosition(s,m,previous);
+ const positions=s.positions.filter(p=>p.account===account.name);
+ const position=positions.find(p=>key(p.symbol)===key(m.security))||positions.find(p=>key(p.name)===key(m.security));
+ const symbol=position?.symbol||m.security;
+ const samePosition=row=>row.positionApplied&&row.positionAccount===account.name&&key(row.positionSymbol||row.positionBefore?.symbol)===key(symbol);
+ const order=(a,b)=>String(a.date).localeCompare(String(b.date))||String(a.positionAppliedAt||'').localeCompare(String(b.positionAppliedAt||''));
+ const rows=s.movements.filter(samePosition).sort(order);
+ const previousIndex=previous?.positionApplied?rows.findIndex(row=>row.id===previous.id):-1;
+ const laterIndex=rows.findIndex(row=>row.date>m.date);
+ if(previous?.positionApplied&&previousIndex<0)return tradePosition(s,m,previous);
+ if(previousIndex>=0&&['date','amount','tradeSide','tradeCommission','securityQty','securityUnitPrice'].every(field=>String(m[field]??'')===String(previous[field]??''))){
+  return{ok:true,applied:true,account:account.name};
+ }
+ const first=Math.min(previousIndex<0?rows.length:previousIndex,laterIndex<0?rows.length:laterIndex);
+ if(first===rows.length)return tradePosition(s,m,previous);
+ const suffix=rows.slice(first);
+ if(suffix.length===1&&suffix[0].id===previous?.id)return tradePosition(s,m,previous);
+ if(suffix.some(row=>row.securityTransferId||row.costAdjustment!==undefined)){
+  return{ok:false,message:'Nello storico successivo c’è un trasferimento o una rettifica della posizione. Per ricalcolare il costo, correggi prima quelle registrazioni.'};
+ }
+ const next=structuredClone(s),ids=new Set(suffix.map(row=>row.id));
+ const prior=suffix[0].positionBefore;
+ next.positions=next.positions.filter(p=>p.id!==position?.id);
+ if(prior)next.positions.push(structuredClone(prior));
+ next.movements=next.movements.filter(row=>!ids.has(row.id));
+ const candidate=structuredClone(m);
+ if(previousIndex<0||previous.date!==candidate.date)candidate.positionAppliedAt='9999-12-31T23:59:59.999Z';
+ const replay=[...suffix.filter(row=>row.id!==candidate.id).map(row=>structuredClone(row)),candidate].sort(order);
+ const updatedRows=new Map();
+ for(const row of replay){
+  delete row.positionApplied;
+  delete row.positionCostRemoved;
+  const result=tradePosition(next,row);
+  if(!result.ok)return{ok:false,message:'Ricalcolo del '+row.date+': '+result.message};
+  const holding=next.positions.find(p=>p.account===account.name&&key(p.symbol)===key(symbol));
+  if(position&&holding)holding.id=position.id;
+  next.movements.push(row);
+  updatedRows.set(row.id,row);
+ }
+ const rebuilt=next.positions.find(p=>p.account===account.name&&key(p.symbol)===key(symbol));
+ if(position&&rebuilt){
+  if(position.priceSource==='manual'||position.quoteUpdatedAt){
+   for(const field of ['price','asOf','priceSource','executionPriceFor','quoteProvider','quoteSymbol','quoteCurrency','quoteUpdatedAt','lastQuoteError']){
+    if(position[field]===undefined)delete rebuilt[field];else rebuilt[field]=position[field];
+   }
+  }
+ }
+ Object.assign(m,candidate);
+ s.positions=next.positions;
+ s.movements=s.movements.map(row=>row.id===m.id?row:updatedRows.get(row.id)||row);
+ return{ok:true,applied:true,account:account.name};
+}
 function undoTradePosition(s,m){
  if(!m?.positionApplied)return{ok:true,applied:false};
  const later=s.movements.some(row=>row.id!==m.id&&row.positionApplied&&row.positionAccount===m.positionAccount&&key(row.positionBefore?.symbol||row.positionSymbol)===key(m.positionBefore?.symbol||m.positionSymbol)&&String(row.positionAppliedAt||'')>String(m.positionAppliedAt||''));
@@ -272,5 +326,5 @@ function incomeTransfer(s,m,C){
  return updated.movements.map(row=>row.transferId===transferId?{...row,id:previous.find(old=>Math.sign(old.amount)===Math.sign(row.amount))?.id||row.id,incomeTransferFor:m.id}:row);
 }
 function setClosed(s,id,closed,date){const a=s.accounts.find(a=>a.id===id);if(!a)throw Error('Conto non trovato');a.closed=!!closed;if(closed)a.closedAt=date;else delete a.closedAt;return s}
-const api={updatePositionCost,updatePositionValue,rememberChoice,transferSecurities,allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
+const api={applyTradeInOrder,updatePositionCost,updatePositionValue,rememberChoice,transferSecurities,allocatedTransfer,incomeTransfer,key,clean,unique,choices,securities,remember,trade,importMovements,settleTrade,tradePosition,undoTradePosition,setClosed};root.TFWorkflow=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

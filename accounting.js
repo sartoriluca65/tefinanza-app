@@ -63,7 +63,7 @@ function journal(s,asOf){
  const lines=[],events=new Map(),holdings=new Map(),byId=new Map(s.movements.map(m=>[m.id,m]));
  const line=(event,account,amount)=>{const value=cents(amount);lines.push({event,account,amount:number(value)});events.set(event,(events.get(event)||0n)+value)};
  for(const a of s.accounts){line('opening:'+a.id,'cash:'+a.name,a.opening);line('opening:'+a.id,'equity:opening',-a.opening)}
- const rows=s.movements.filter(m=>m.date<=asOf);
+ const rows=s.movements.filter(m=>m.date<=asOf).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.positionAppliedAt||'').localeCompare(String(b.positionAppliedAt||'')));
  for(const m of rows.filter(m=>m.type==='Investimento'&&m.positionApplied)){
   const symbol=m.positionBefore?.symbol||m.positionSymbol||m.security,key=m.positionAccount+'|'+symbol;
   if(!holdings.has(key)){const before=m.positionBefore;holdings.set(key,{account:m.positionAccount,symbol,qty:before?.qty||0});const book=before?.qty?(before.bookCost??multiply(before.qty,before.cost)):0;if(before?.qty&&before.costKnown===false)throw Error('Costo iniziale del titolo non documentato');line('opening-position:'+key,'asset:'+key,book);line('opening-position:'+key,'equity:opening',-book)}

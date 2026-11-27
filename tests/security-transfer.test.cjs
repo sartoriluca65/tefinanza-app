@@ -97,3 +97,31 @@ test('Una posizione Binance già collegata può essere riconciliata e trasferita
  assert.equal(s.positions[1].qty,559.69318);
  assert.equal(C.accounting.journal(s,date).trialBalance,0);
 });
+test('Registra molte compravendite nello stesso giorno e ricalcola uno storico con operazioni successive',()=>{
+ const s=fixture('Titoli'),account=s.accounts[0].name;
+ const trade=(id,day,amount,qty,side='buy')=>({id,date:day,account,description:id,amount,type:'Investimento',
+  category:'Investimenti',security:'ADA',items:[],tradeSide:side,securityQty:qty,securityUnitPrice:Math.abs(amount)/qty,tradeCommission:0});
+ for(let i=0;i<200;i++){
+  const row=trade('same-day-'+i,date,-5,1);
+  assert.equal(W.applyTradeInOrder(s,row).ok,true);
+  s.movements.push(row);
+ }
+ const later=trade('later','2026-11-28',100,10,'sell');
+ assert.equal(W.applyTradeInOrder(s,later).ok,true);
+ s.movements.push(later);
+ const prior=structuredClone(s);
+ const earlier=trade('earlier',date,-20,2);
+ assert.equal(W.applyTradeInOrder(s,earlier).ok,true);
+ s.movements.push(earlier);
+ C.validateAccountingChanges(prior,s);
+ assert.equal(s.positions[0].qty,202);
+ assert.equal(s.movements.find(m=>m.id==='later').positionBefore.qty,212);
+ assert.equal(C.accounting.journal(s,'2026-11-28').trialBalance,0);
+ const beforeEdit=structuredClone(s);
+ const original=s.movements[0],edit={...original,amount:-7,securityUnitPrice:7};
+ assert.equal(W.applyTradeInOrder(s,edit,original).ok,true);
+ s.movements[0]=edit;
+ C.validateAccountingChanges(beforeEdit,s);
+ assert.equal(s.positions[0].qty,202);
+ assert.equal(C.accounting.journal(s,'2026-11-28').trialBalance,0);
+});
