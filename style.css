@@ -79,7 +79,7 @@ nav button{display:flex;align-items:center;text-align:left;border:1px solid tran
 #categoryOverview .toolbar input{width:100%;max-width:420px;box-sizing:border-box}
 @media(max-width:700px){#categoryOverview .card{padding:14px}#categoryOverview table{min-width:540px}#categories>.section-head{flex-wrap:wrap}}
 
-.position-gain{color:#176c44;font-weight:700}
-.position-loss{color:#b42318;font-weight:700}
-body.theme-night .position-gain{color:#8ff3b3}
-body.theme-night .position-loss{color:#ff9c9c}
+body .position-gain{color:#176c44!important;font-weight:700}
+body .position-loss{color:#b42318!important;font-weight:700}
+body.theme-night .position-gain{color:#8ff3b3!important}
+body.theme-night .position-loss{color:#ff9c9c!important}
