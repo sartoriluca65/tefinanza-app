@@ -264,3 +264,84 @@ body.tf-preview .ambient-brand-mark {
 body.tf-preview .ambient-brand-mark i { background: var(--tf-brass) !important; }
 body.tf-preview .ambient-brand-chart-line { stroke: var(--tf-brass) !important; }
 body.tf-preview .ambient-brand-chart circle { fill: var(--tf-ivory) !important; stroke: var(--tf-copper) !important; }
+
+/* --- Correzione cifre riepilogo (segnalazione Luca) ---
+   Causa: le tre pillole Liquidità/Investito/Da pagare avevano fondi chiari
+   ereditati, mentre etichette e cifre ereditavano l'avorio del riepilogo
+   petrolio: avorio su chiaro, contrasto circa 1:1. Ora fondi scuri in
+   palette e cifre chiare piene, con positivi/negativi distinguibili. */
+body.tf-preview .cash-summary, body.tf-preview .hero {
+  background:
+    radial-gradient(ellipse at 95% 0, rgba(217,164,65,.38), transparent 55%),
+    radial-gradient(ellipse at 0 110%, rgba(196,106,43,.36), transparent 55%),
+    linear-gradient(120deg, var(--tf-petrol-deep), var(--tf-petrol) 60%, #17554b) !important;
+  background-color: var(--tf-petrol) !important;
+  color: var(--tf-ivory) !important;
+}
+body.tf-preview .cash-summary .quiet-balance small,
+body.tf-preview #cashSummaryLabel,
+body.tf-preview .cash-summary > p, body.tf-preview #cashSummaryNote,
+body.tf-preview .hero small, body.tf-preview .hero p {
+  color: var(--tf-ivory) !important; opacity: 1 !important; font-weight: 650;
+}
+body.tf-preview .cash-summary strong, body.tf-preview #homeBalance,
+body.tf-preview .hero .amount, body.tf-preview .hero strong {
+  color: #ffffff !important; opacity: 1 !important;
+  text-shadow: 0 2px 10px rgba(9,42,38,.55);
+}
+body.tf-preview .cash-summary .quiet-pills > span,
+body.tf-preview .quiet-pills > span {
+  background: #123f37 !important; background-color: #123f37 !important;
+  border: 1px solid rgba(217,164,65,.75) !important; color: var(--tf-ivory) !important;
+  box-shadow: inset 0 1px 0 rgba(247,241,229,.14), 0 6px 16px rgba(9,42,38,.28);
+}
+body.tf-preview .cash-summary .quiet-pills > :nth-child(2) { background: #173f35 !important; background-color: #173f35 !important; }
+body.tf-preview .cash-summary .quiet-pills > :nth-child(3) { background: #4a2c1c !important; background-color: #4a2c1c !important; }
+body.tf-preview .cash-summary .quiet-pills > span > small,
+body.tf-preview .quiet-pills > span > small {
+  color: var(--tf-ivory) !important; opacity: 1 !important; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase;
+}
+body.tf-preview .cash-summary .quiet-pills > span > b,
+body.tf-preview .quiet-pills > span > b {
+  color: #ffffff !important; opacity: 1 !important; font-weight: 800;
+}
+body.tf-preview .cash-summary .quiet-pills > :nth-child(1) > b { color: #b8f0d0 !important; }
+body.tf-preview .cash-summary .quiet-pills > :nth-child(2) > b { color: #ffe1a8 !important; }
+body.tf-preview .cash-summary .quiet-pills > :nth-child(3) > b { color: #ffc4a3 !important; }
+
+/* Altre superfici petrolio/scure con cifre: intestazione e riepilogo alto */
+body.tf-preview .app-topbar .top-financial small,
+body.tf-preview .top-financial small { color: var(--tf-ivory) !important; opacity: 1 !important; font-weight: 700; }
+body.tf-preview .app-topbar .top-financial b,
+body.tf-preview .top-financial b { color: #ffffff !important; opacity: 1 !important; }
+body.tf-preview th { background: var(--tf-petrol) !important; color: var(--tf-ivory) !important; }
+body.tf-preview .toast { background: var(--tf-petrol) !important; color: var(--tf-ivory) !important; }
+
+/* Schede indicatori chiare collegate al riepilogo: cifre scure piene,
+   positivi/negativi scuriti sopra soglia 4,5:1 sul fondo avorio. */
+body.tf-preview .kpis .card, body.tf-preview .metric,
+body.tf-preview .wealth-grid > div, body.tf-preview .settlement-summary,
+body.tf-preview .account-card { color: var(--tf-ink) !important; }
+body.tf-preview .kpis .card small, body.tf-preview .metric small,
+body.tf-preview .wealth-grid small, body.tf-preview .account-card small {
+  color: #46564f !important; opacity: 1 !important; font-weight: 650;
+}
+body.tf-preview .kpis .card strong, body.tf-preview .metric strong,
+body.tf-preview .wealth-grid b, body.tf-preview .settlement-summary strong,
+body.tf-preview .account-card strong { color: var(--tf-ink) !important; opacity: 1 !important; }
+body.tf-preview .credit, body.tf-preview .positive,
+body.tf-preview .kpis .card strong.credit { color: #0f5c36 !important; }
+body.tf-preview .debit, body.tf-preview .negative,
+body.tf-preview .kpis .card:nth-child(2) strong { color: #9a3412 !important; }
+body.tf-preview .wealth-grid .wealth-net { background: #e9f0e4 !important; border-color: var(--tf-brass) !important; }
+body.tf-preview .badge, body.tf-preview .pill { color: var(--tf-petrol-deep) !important; }
+
+/* Tema notte: stesse cifre chiare su fondi scuri */
+body.tf-preview.theme-night .cash-summary .quiet-pills > span { background: #123f37 !important; }
+body.tf-preview.theme-night .cash-summary .quiet-pills > :nth-child(3) { background: #4a2c1c !important; }
+body.tf-preview.theme-night .kpis .card, body.tf-preview.theme-night .metric { color: #f0e9d8 !important; }
+body.tf-preview.theme-night .kpis .card strong, body.tf-preview.theme-night .metric strong { color: #ffffff !important; }
+body.tf-preview.theme-night .kpis .card small, body.tf-preview.theme-night .metric small { color: #d8e2d4 !important; }
+body.tf-preview.theme-night .credit, body.tf-preview.theme-night .positive { color: #8ff3d2 !important; }
+body.tf-preview.theme-night .debit, body.tf-preview.theme-night .negative { color: #ffb59d !important; }
