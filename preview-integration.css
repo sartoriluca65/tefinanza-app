@@ -203,3 +203,64 @@ body.tf-preview .tf-bottom-nav { display: none; }
   body.tf-preview main, body.tf-preview .layout { padding-bottom: 84px; }
   body.tf-preview .tf-home-shortcuts .btn { flex: 1 1 42%; }
 }
+
+/* --- Correzione contrasto navigazione sinistra e banner (segnalazione Luca) ---
+   Causa: i pulsanti nav ereditavano sfondo bianco da dashboard.css e il testo
+   avorio sopra risultava invisibile; il banner azzurro aveva regole !important. */
+body.tf-preview #appSidebar, body.tf-preview aside {
+  background: linear-gradient(180deg, var(--tf-petrol) 0, var(--tf-petrol-deep) 100%) !important;
+  color: var(--tf-ivory) !important;
+}
+body.tf-preview #appSidebar .brand, body.tf-preview aside .brand { color: var(--tf-ivory) !important; }
+body.tf-preview #appSidebar > small, body.tf-preview aside > small { color: rgba(247,241,229,.85) !important; }
+body.tf-preview #nav button, body.tf-preview nav button,
+body.tf-preview #nav button.tf-primary-nav, body.tf-preview #nav button.tf-secondary-nav,
+body.tf-preview .tf-altro-nav {
+  background: transparent !important; background-color: transparent !important;
+  color: var(--tf-ivory) !important; border: 1px solid transparent !important;
+  box-shadow: none !important; font-weight: 600; opacity: 1 !important;
+}
+body.tf-preview #nav button *, body.tf-preview nav button * { color: inherit !important; opacity: 1 !important; }
+body.tf-preview #nav button:hover, body.tf-preview nav button:hover,
+body.tf-preview .tf-altro-nav:hover {
+  background: rgba(247,241,229,.16) !important; color: #ffffff !important;
+  border-color: rgba(217,164,65,.55) !important;
+}
+body.tf-preview #nav button.active, body.tf-preview nav button.active {
+  background: var(--tf-copper-dark) !important;
+  color: #ffffff !important; border-color: var(--tf-brass) !important; font-weight: 800;
+  box-shadow: inset 4px 0 0 var(--tf-brass), 0 4px 14px rgba(196,106,43,.45) !important;
+}
+body.tf-preview #appSidebar.tf-show-all #nav button.tf-secondary-nav { color: rgba(247,241,229,.92) !important; }
+body.tf-preview #closeNavigation { background: rgba(247,241,229,.14) !important; color: var(--tf-ivory) !important; border-color: var(--tf-brass) !important; }
+body.tf-preview .side-note { background: rgba(247,241,229,.10) !important; color: var(--tf-ivory) !important; }
+body.tf-preview .side-note b { color: var(--tf-brass) !important; }
+body.tf-preview .tf-bottom-nav button { color: var(--tf-ivory) !important; background: transparent !important; }
+body.tf-preview .tf-bottom-nav button.active { background: var(--tf-copper-dark) !important; color: #ffffff !important; }
+
+/* Banner TeFinanza in palette: niente immagine azzurra, intestazione petrolio */
+body.tf-preview .ambient-brand-hero,
+body.tf-preview .ambient-brand-hero:has(.ambient-brand-mark) {
+  background:
+    radial-gradient(ellipse at 95% 0, rgba(217,164,65,.55), transparent 55%),
+    radial-gradient(ellipse at 0 110%, rgba(196,106,43,.50), transparent 55%),
+    linear-gradient(115deg, var(--tf-petrol-deep), var(--tf-petrol) 60%, #17554b) !important;
+  background-image:
+    radial-gradient(ellipse at 95% 0, rgba(217,164,65,.55), transparent 55%),
+    radial-gradient(ellipse at 0 110%, rgba(196,106,43,.50), transparent 55%),
+    linear-gradient(115deg, var(--tf-petrol-deep), var(--tf-petrol) 60%, #17554b) !important;
+  background-color: var(--tf-petrol) !important;
+  color: var(--tf-ivory) !important; border: 1px solid rgba(217,164,65,.65) !important;
+  border-radius: 18px !important; box-shadow: 0 14px 32px rgba(9,42,38,.30) !important;
+}
+body.tf-preview .ambient-brand-hero::before { display: none !important; }
+body.tf-preview .ambient-brand-hero strong { color: #ffffff !important; }
+body.tf-preview .ambient-brand-hero small { color: rgba(247,241,229,.88) !important; }
+body.tf-preview .ambient-brand-kicker { color: var(--tf-brass) !important; }
+body.tf-preview .ambient-brand-mark {
+  background: linear-gradient(145deg, var(--tf-copper), var(--tf-copper-dark)) !important;
+  color: #ffffff !important; box-shadow: inset 0 0 0 1px rgba(217,164,65,.8), 0 8px 18px rgba(9,42,38,.35) !important;
+}
+body.tf-preview .ambient-brand-mark i { background: var(--tf-brass) !important; }
+body.tf-preview .ambient-brand-chart-line { stroke: var(--tf-brass) !important; }
+body.tf-preview .ambient-brand-chart circle { fill: var(--tf-ivory) !important; stroke: var(--tf-copper) !important; }
