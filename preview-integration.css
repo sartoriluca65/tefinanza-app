@@ -161,3 +161,45 @@ body.tf-preview.theme-night .pill, body.tf-preview.theme-night .badge { backgrou
   body.tf-preview aside, body.tf-preview #appSidebar { border-right: none; border-bottom: 3px solid var(--tf-brass); }
   body.tf-preview .card, body.tf-preview .account-card { border-radius: 15px; }
 }
+
+/* --- Struttura anteprima: navigazione 5 voci, inserimento rapido,
+       panoramica riorganizzata (solo presentazione) --- */
+body.tf-preview #nav button.tf-secondary-nav { display: none; }
+body.tf-preview #appSidebar.tf-show-all #nav button.tf-secondary-nav { display: block; }
+body.tf-preview #nav button.tf-primary-nav { font-size: 1.02rem; padding: 12px 14px; }
+body.tf-preview .tf-altro-nav { width: 100%; text-align: left; background: transparent; border: 0; cursor: pointer; }
+body.tf-preview .tf-home-shortcuts { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 6px; }
+body.tf-preview .tf-home-shortcuts .btn { flex: 1 1 160px; padding: 14px 12px; font-size: 1rem; border-radius: 14px; }
+body.tf-preview .cash-summary { padding: 26px 24px; }
+body.tf-preview .cash-summary strong { font-size: clamp(2rem, 5vw, 3rem); }
+body.tf-preview #homeAccounts { margin-bottom: 18px; }
+body.tf-preview .tf-quick-add {
+  position: fixed; right: 22px; bottom: 22px; z-index: 60;
+  display: flex; align-items: center; gap: 8px;
+  background: linear-gradient(100deg, var(--tf-copper), var(--tf-copper-dark));
+  color: #fff; border: 2px solid var(--tf-brass); border-radius: 999px;
+  padding: 12px 20px 12px 14px; font-size: 1rem; font-weight: 700; cursor: pointer;
+  box-shadow: 0 12px 30px rgba(9,42,38,.38);
+}
+body.tf-preview .tf-quick-add span { font-size: 1.7rem; line-height: 1; }
+body.tf-preview .tf-quick-add:hover { filter: brightness(1.07); }
+body.tf-preview .tf-bottom-nav { display: none; }
+@media (max-width: 900px) {
+  body.tf-preview .tf-bottom-nav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 59;
+    background: linear-gradient(180deg, var(--tf-petrol), var(--tf-petrol-deep));
+    border-top: 3px solid var(--tf-brass);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+  body.tf-preview .tf-bottom-nav button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    background: transparent; border: 0; color: rgba(247,241,229,.82);
+    font-size: 1.15rem; padding: 6px 2px; border-radius: 12px; cursor: pointer;
+  }
+  body.tf-preview .tf-bottom-nav button span { font-size: .68rem; font-weight: 650; }
+  body.tf-preview .tf-bottom-nav button.active { background: var(--tf-copper); color: #fff; }
+  body.tf-preview .tf-quick-add { right: 16px; bottom: 92px; padding: 10px 16px 10px 12px; }
+  body.tf-preview .tf-quick-add small { display: none; }
+  body.tf-preview main, body.tf-preview .layout { padding-bottom: 84px; }
+  body.tf-preview .tf-home-shortcuts .btn { flex: 1 1 42%; }
+}
