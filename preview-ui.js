@@ -1,0 +1,198 @@
+/* TeFinanza — collegamento additivo delle funzioni anteprima alle schermate
+   esistenti. Non modifica logica saldi, OCR o salvataggio: inietta pannelli
+   che delegano ai controlli già presenti e validazioni in sola lettura.
+   L'unica scrittura è l'omogeneizzazione confermata dall'utente, con
+   istantanea di annullamento in localStorage prima di applicarla. */
+(function () {
+  'use strict';
+  if (!window.TFPreview) return;
+  const P = window.TFPreview;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.body.classList.add('tf-preview');
+
+  function readState() {
+    try { return JSON.parse(localStorage.getItem('tefinanza-family-v1') || 'null'); }
+    catch { return null; }
+  }
+
+  /* --- Inserimento operazione: pannello documenti evidente ------------- */
+  function enhanceMovementForm(form) {
+    if (!form || form.dataset.tfPreview) return;
+    form.dataset.tfPreview = '1';
+    const panel = document.createElement('div');
+    panel.className = 'tf-document-panel';
+    panel.innerHTML = '<b>Scansiona o carica un documento</b>' +
+      '<p class="small">Scontrino, PDF, foto o estratto Excel/CSV: la lettura ' +
+      'esistente compila i campi, tu controlli prima di salvare.</p>' +
+      '<div class="tf-actions">' +
+      '<button type="button" class="btn" data-tf-doc="scan">Scansiona scontrino</button>' +
+      '<button type="button" class="btn" data-tf-doc="file">Carica PDF o foto</button>' +
+      '<button type="button" class="btn" data-tf-doc="sheet">Carica Excel/CSV</button></div>';
+    const title = form.querySelector('h2');
+    if (title) title.after(panel); else form.prepend(panel);
+    panel.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tf-doc]'); if (!b) return;
+      if (b.dataset.tfDoc === 'sheet') { const c = $('#csvFile'); if (c) c.click(); }
+      else { const r = $('#movementReadFile', form); if (r) r.click(); }
+    });
+    enhanceDetailLines(form);
+    enhanceInvestment(form);
+  }
+
+  /* --- Altri dettagli: prezzo pieno, sconto/reso, netto ---------------- */
+  function enhanceDetailLines(form) {
+    const box = $('#itemInputs', form); if (!box) return;
+    const details = box.closest('details');
+    if (details) {
+      const summary = details.querySelector('summary');
+      if (summary && !/altri dettagli/i.test(summary.textContent))
+        summary.textContent = 'Altri dettagli facoltativi — ' + summary.textContent;
+    }
+    const wireRow = (row) => {
+      if (row.dataset.tfDetail) return; row.dataset.tfDetail = '1';
+      const total = row.querySelector('[data-item="total"]'); if (!total) return;
+      const full = document.createElement('input');
+      full.type = 'number'; full.step = '.01'; full.placeholder = 'Prezzo pieno';
+      full.setAttribute('aria-label', 'Prezzo pieno riga EUR'); full.dataset.tfFull = '';
+      const disc = document.createElement('input');
+      disc.type = 'number'; disc.step = '.01'; disc.placeholder = 'Sconto/reso';
+      disc.setAttribute('aria-label', 'Sconto o reso riga EUR da sottrarre'); disc.dataset.tfDisc = '';
+      total.before(full, disc);
+      const recalc = () => {
+        if (full.value === '' && disc.value === '') return;
+        total.value = P.detailLineNet({
+          fullPrice: Number(full.value || 0), discount: Number(disc.value || 0),
+        }).toFixed(2);
+        total.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      full.addEventListener('input', recalc);
+      disc.addEventListener('input', recalc);
+    };
+    $$('.receipt-item', box).forEach(wireRow);
+    new MutationObserver(() => $$('.receipt-item', box).forEach(wireRow))
+      .observe(box, { childList: true });
+  }
+
+  /* --- Investimento snellito: prezzo per titolo automatico ------------- */
+  function enhanceInvestment(form) {
+    const qty = form.elements.namedItem('securityQty');
+    const amount = $('#movementAmount', form);
+    if (!qty || !amount || form.dataset.tfInvest) return;
+    form.dataset.tfInvest = '1';
+    const out = document.createElement('p');
+    out.className = 'small'; out.dataset.tfUnitPrice = '';
+    qty.closest('label')?.after(out);
+    const update = () => {
+      const d = P.investmentDerived({
+        quantity: Number(qty.value || 0),
+        totalAmount: Math.abs(Number(amount.value || 0)),
+        commission: Number(form.elements.namedItem('tradeCommission')?.value || 0),
+      });
+      out.textContent = d.unitPrice
+        ? 'Prezzo per titolo automatico: ' + d.unitPrice.toLocaleString('it-IT',
+            { style: 'currency', currency: 'EUR', maximumFractionDigits: 6 }) +
+          ' · Totale cassa con commissione: ' +
+          d.cashTotal.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
+        : '';
+    };
+    form.addEventListener('input', update); update();
+  }
+
+  /* --- Categorie: omogeneizzazione + controlli di riconciliazione ------ */
+  function enhanceCategories() {
+    const page = $('#categories');
+    if (!page || page.dataset.tfPreview) return;
+    page.dataset.tfPreview = '1';
+    const host = document.createElement('section');
+    host.className = 'tf-document-panel'; host.id = 'tfHomogenize';
+    page.append(host);
+    renderHomogenize(host);
+  }
+  function renderHomogenize(host) {
+    const state = readState();
+    if (!state || !Array.isArray(state.movements)) {
+      host.innerHTML = '<b>Controllo dati</b><p class="small">Nessun archivio caricato.</p>';
+      return;
+    }
+    const fields = [['category', 'Categorie'], ['description', 'Causali'], ['merchant', 'Esercizi']];
+    let html = '<b>Controllo dati — omogeneizza denominazioni</b>' +
+      '<p class="small">Varianti dello stesso concetto (singolare/plurale, maiuscole). ' +
+      'Niente cambia senza la tua conferma; ogni applicazione è annullabile. ' +
+      'Importi, date e conti non vengono toccati.</p>';
+    let any = false;
+    for (const [field, label] of fields) {
+      const props = P.homogenizeProposals(state.movements.map((m) => m[field]));
+      if (!props.length) continue; any = true;
+      html += '<h3>' + label + '</h3>';
+      for (const p of props) {
+        const from = p.variants.map((v) => v.name).filter((n) => n !== p.target);
+        html += '<div class="tf-homog-row"><span>' +
+          p.variants.map((v) => esc(v.name) + ' (' + v.count + ')').join(' · ') +
+          ' → <b>' + esc(p.target) + '</b></span> ' +
+          '<button type="button" class="btn" data-tf-apply data-field="' + field +
+          '" data-from="' + esc(JSON.stringify(from)) + '" data-to="' + esc(p.target) +
+          '">Applica</button></div>';
+      }
+    }
+    if (!any) html += '<p class="small">Nessuna variante da omogeneizzare.</p>';
+    if (localStorage.getItem('tefinanza-preview-undo'))
+      html += '<button type="button" class="btn" data-tf-undo>Annulla ultima omogeneizzazione</button>';
+    const today = new Date().toISOString().slice(0, 10);
+    const future = state.movements.filter((m) => m.date > today).length;
+    const separate = (state.accounts || []).filter((a) => a.separateManagement).length;
+    html += '<h3>Controlli di riconciliazione</h3><ul class="small">' +
+      '<li>Movimenti con data futura separati dai saldi correnti: ' + future + '</li>' +
+      '<li>Conti a gestione separata esclusi dal patrimonio principale: ' + separate + '</li>' +
+      '<li>Operazioni totali: ' + state.movements.length + ' · Conti: ' +
+      (state.accounts || []).length + '</li></ul>';
+    host.innerHTML = html;
+    host.querySelectorAll('[data-tf-apply]').forEach((b) => b.addEventListener('click', () => {
+      const field = b.dataset.field, to = b.dataset.to;
+      const from = JSON.parse(b.dataset.from);
+      if (!confirm('Unificare ' + from.join(', ') + ' in «' + to + '»?')) return;
+      const current = readState(); if (!current) return;
+      localStorage.setItem('tefinanza-preview-undo',
+        localStorage.getItem('tefinanza-family-v1'));
+      const { movements } = P.applyRename(current.movements, field, from, to);
+      current.movements = movements;
+      localStorage.setItem('tefinanza-family-v1', JSON.stringify(current));
+      location.reload();
+    }));
+    const undo = host.querySelector('[data-tf-undo]');
+    if (undo) undo.addEventListener('click', () => {
+      const snap = localStorage.getItem('tefinanza-preview-undo'); if (!snap) return;
+      localStorage.setItem('tefinanza-family-v1', snap);
+      localStorage.removeItem('tefinanza-preview-undo');
+      location.reload();
+    });
+  }
+
+  /* --- Bollette: riepilogo stati --------------------------------------- */
+  function enhanceBills() {
+    const page = $('#bills');
+    if (!page || page.dataset.tfPreview) return;
+    page.dataset.tfPreview = '1';
+    const state = readState();
+    if (!state || !Array.isArray(state.bills)) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const counts = { 'pagata': 0, 'da pagare': 0, 'da verificare': 0 };
+    for (const b of state.bills) counts[P.billStatus(b, today)]++;
+    const bar = document.createElement('p');
+    bar.innerHTML = Object.entries(counts).map(([s, n]) =>
+      '<span class="tf-bill-status" data-status="' + s + '">' + s + ': ' + n + '</span>'
+    ).join(' ');
+    const summary = $('#billSummary', page);
+    if (summary) summary.after(bar); else page.prepend(bar);
+  }
+
+  function scan() {
+    enhanceMovementForm($('#movementForm'));
+    enhanceCategories();
+    enhanceBills();
+  }
+  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  scan();
+})();
