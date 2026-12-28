@@ -188,7 +188,95 @@
     if (summary) summary.after(bar); else page.prepend(bar);
   }
 
+  /* --- Struttura anteprima: navigazione 5 voci, inserimento rapido,
+         panoramica riorganizzata. Solo presentazione/navigazione: ogni
+         voce delega ai pulsanti esistenti, nessuna funzione rimossa. --- */
+  const TF_PRIMARY = ['home', 'accounts', 'movements', 'bills'];
+  function gotoPage(page) {
+    const b = document.querySelector('#nav button[data-page="' + page + '"]');
+    if (b) b.click();
+  }
+  function enhanceStructure() {
+    if (document.body.dataset.tfStructure) return;
+    const nav = $('#nav'); if (!nav) return;
+    document.body.dataset.tfStructure = '1';
+    /* Sidebar: 5 voci principali (Panoramica, Conti, Operazioni, Bollette,
+       Altro); Altro espande tutte le altre sezioni esistenti. */
+    $$('#nav button[data-page]').forEach((b) => {
+      if (TF_PRIMARY.includes(b.dataset.page)) b.classList.add('tf-primary-nav');
+      else b.classList.add('tf-secondary-nav');
+    });
+    const billsBtn = $('#nav button[data-page="bills"]');
+    const altro = document.createElement('button');
+    altro.type = 'button'; altro.className = 'tf-primary-nav tf-altro-nav';
+    altro.textContent = '☰ Altro';
+    altro.setAttribute('aria-expanded', 'false');
+    if (billsBtn) billsBtn.after(altro);
+    const sidebar = $('#appSidebar');
+    altro.addEventListener('click', () => {
+      const open = sidebar.classList.toggle('tf-show-all');
+      altro.setAttribute('aria-expanded', String(open));
+      altro.textContent = open ? '☰ Altro (chiudi)' : '☰ Altro';
+    });
+    /* Se la pagina attiva è secondaria, mostra tutte le voci. */
+    const syncAltro = () => {
+      const active = $('#nav button.active');
+      if (active && !TF_PRIMARY.includes(active.dataset.page))
+        sidebar.classList.add('tf-show-all');
+      $$('.tf-bottom-nav button[data-tf-page]').forEach((b) =>
+        b.classList.toggle('active', !!active && b.dataset.tfPage === active.dataset.page));
+    };
+    new MutationObserver(syncAltro).observe(nav,
+      { attributes: true, subtree: true, attributeFilter: ['class'] });
+    /* Barra inferiore (telefono): 5 voci come anteprima. */
+    const bar = document.createElement('nav');
+    bar.className = 'tf-bottom-nav'; bar.setAttribute('aria-label', 'Navigazione principale');
+    bar.innerHTML =
+      '<button type="button" data-tf-page="home">◫<span>Panoramica</span></button>' +
+      '<button type="button" data-tf-page="accounts">▣<span>Conti</span></button>' +
+      '<button type="button" data-tf-page="movements">⇄<span>Operazioni</span></button>' +
+      '<button type="button" data-tf-page="bills">▤<span>Bollette</span></button>' +
+      '<button type="button" data-tf-altro>☰<span>Altro</span></button>';
+    document.body.append(bar);
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.tfPage) gotoPage(b.dataset.tfPage);
+      else { sidebar.classList.add('tf-show-all'); $('#menuToggle')?.click(); }
+    });
+    /* Inserimento rapido evidente: pulsante + sempre visibile. */
+    const fab = document.createElement('button');
+    fab.type = 'button'; fab.className = 'tf-quick-add';
+    fab.setAttribute('aria-label', 'Nuova operazione');
+    fab.innerHTML = '<span aria-hidden="true">+</span><small>Nuova operazione</small>';
+    document.body.append(fab);
+    fab.addEventListener('click', () => { const n = $('#newMovement'); if (n) n.click(); });
+    /* Panoramica come anteprima: patrimonio, scorciatoie, conti in
+       evidenza subito dopo, poi indicatori e grafici esistenti. */
+    const home = $('#home');
+    if (home && !$('.tf-home-shortcuts', home)) {
+      const strip = document.createElement('div');
+      strip.className = 'tf-home-shortcuts';
+      strip.innerHTML =
+        '<button type="button" class="btn primary" data-tf-short="new">+ Nuova operazione</button>' +
+        '<button type="button" class="btn" data-tf-short="documents">Scansiona documento</button>' +
+        '<button type="button" class="btn" data-tf-short="bills">Bollette</button>' +
+        '<button type="button" class="btn" data-tf-short="categories">Controllo dati</button>';
+      const cash = $('.cash-summary', home);
+      if (cash) cash.after(strip); else home.prepend(strip);
+      strip.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tf-short]'); if (!b) return;
+        if (b.dataset.tfShort === 'new') { const n = $('#newMovement'); if (n) n.click(); }
+        else gotoPage(b.dataset.tfShort);
+      });
+      const accHead = $('.account-section-head', home);
+      const accCards = $('#homeAccounts', home);
+      if (accHead && accCards) { strip.after(accHead); accHead.after(accCards); }
+    }
+    syncAltro();
+  }
+
   function scan() {
+    enhanceStructure();
     enhanceMovementForm($('#movementForm'));
     enhanceCategories();
     enhanceBills();
