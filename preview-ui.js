@@ -18,26 +18,32 @@
     catch { return null; }
   }
 
-  /* --- Inserimento operazione: pannello documenti evidente ------------- */
+  /* --- Inserimento operazione: un solo pannello documento ---------------
+     Resta il riquadro originale dell'app (#movementReceiptBox): e quello
+     specifico e corretto, con il pulsante OCR esistente, lo stato di
+     lettura, l'allegato dell'originale e la compilazione dei campi.
+     Il pannello aggiunto in alto dall'integrazione anteprima duplicava
+     gli stessi percorsi (scan e PDF/foto cliccavano lo stesso pulsante)
+     ed e stato rimosso. La sua unica funzione non presente nel riquadro
+     originale, l'ingresso all'importazione CSV dell'estratto, e integrata
+     qui sotto come secondo pulsante dello stesso pannello. */
   function enhanceMovementForm(form) {
     if (!form || form.dataset.tfPreview) return;
     form.dataset.tfPreview = '1';
-    const panel = document.createElement('div');
-    panel.className = 'tf-document-panel';
-    panel.innerHTML = '<b>Scansiona o carica un documento</b>' +
-      '<p class="small">Scontrino, PDF, foto o estratto Excel/CSV: la lettura ' +
-      'esistente compila i campi, tu controlli prima di salvare.</p>' +
-      '<div class="tf-actions">' +
-      '<button type="button" class="btn" data-tf-doc="scan">Scansiona scontrino</button>' +
-      '<button type="button" class="btn" data-tf-doc="file">Carica PDF o foto</button>' +
-      '<button type="button" class="btn" data-tf-doc="sheet">Carica Excel/CSV</button></div>';
-    const title = form.querySelector('h2');
-    if (title) title.after(panel); else form.prepend(panel);
-    panel.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-tf-doc]'); if (!b) return;
-      if (b.dataset.tfDoc === 'sheet') { const c = $('#csvFile'); if (c) c.click(); }
-      else { const r = $('#movementReadFile', form); if (r) r.click(); }
-    });
+    const box = $('#movementReceiptBox', form);
+    if (box && !box.dataset.tfDocSingle) {
+      box.dataset.tfDocSingle = '1';
+      const sheet = document.createElement('button');
+      sheet.type = 'button'; sheet.className = 'btn';
+      sheet.dataset.tfDoc = 'sheet';
+      sheet.textContent = 'Carica estratto CSV';
+      sheet.title = 'Estratto bancario in CSV (da Excel: Salva con nome, CSV)';
+      sheet.addEventListener('click', () => {
+        const c = $('#csvFile'); if (c) c.click();
+      });
+      const status = $('#movementFileStatus', box);
+      if (status) status.before(sheet); else box.append(sheet);
+    }
     enhanceDetailLines(form);
     enhanceInvestment(form);
   }
