@@ -76,20 +76,97 @@
       .observe(box, { childList: true });
   }
 
-  /* --- Investimento snellito: prezzo per titolo automatico ------------- */
+  /* --- Investimento snello: un unico percorso compatto -----------------
+     Titolo una volta sola, propagato a causale e negozio; conto generico,
+     categoria, causale, negozio e collegamento nascosti e compilati in
+     automatico. Restano visibili: data, acquisto/vendita, titolo,
+     dossier, conto di regolamento, quantita, importo totale subito
+     sotto, prezzo per titolo automatico, commissione con specifica.
+     Dati salvati e calcoli invariati: si riordinano solo i campi
+     esistenti, nessun campo di registrazione viene eliminato. */
   function enhanceInvestment(form) {
     const qty = form.elements.namedItem('securityQty');
     const amount = $('#movementAmount', form);
-    if (!qty || !amount || form.dataset.tfInvest) return;
+    const type = form.elements.namedItem('type');
+    if (!qty || !amount || !type || form.dataset.tfInvest) return;
     form.dataset.tfInvest = '1';
+    const el = (name) => form.elements.namedItem(name);
+    const labelOf = (field) => field && field.closest('label');
+    const security = el('security'), side = el('tradeSide');
+    const box = $('#tradeCalculation', form);
+    /* Titolo e importo totale dentro il riquadro titoli, in ordine:
+       acquisto/vendita, titolo, dossier, regolamento, quantita,
+       totale, prezzo automatico, commissione. */
+    const securityHome = labelOf(security)?.parentElement;
+    const amountHome = labelOf(amount)?.parentElement;
+    const amountNext = labelOf(amount)?.nextElementSibling;
+    if (box && security && labelOf(security)) {
+      const sideLabel = labelOf(side);
+      if (sideLabel) sideLabel.after(labelOf(security));
+      const qtyLabel = labelOf(qty), amountLabel = labelOf(amount);
+      if (qtyLabel && amountLabel) qtyLabel.after(amountLabel);
+      const legend = box.querySelector('legend');
+      if (legend) legend.textContent = 'Investimento';
+    }
+    const unit = el('securityUnitPrice');
+    if (unit) { unit.readOnly = true; unit.tabIndex = -1;
+      const l = labelOf(unit);
+      if (l) l.firstChild.textContent = 'Prezzo per titolo (automatico) EUR'; }
+    /* Campi secondari collassati: base importo e conto commissione. */
+    const basis = el('tradeAmountBasis'), commAccount = el('commissionAccount');
+    if (box && basis && commAccount && !$('.tf-invest-more', box)) {
+      const more = document.createElement('details');
+      more.className = 'tf-invest-more';
+      more.innerHTML = '<summary>Altri campi (facoltativi)</summary>';
+      box.append(more);
+      if (labelOf(basis)) more.append(labelOf(basis));
+      if (labelOf(commAccount)) more.append(labelOf(commAccount));
+    }
     const out = document.createElement('p');
     out.className = 'small'; out.dataset.tfUnitPrice = '';
-    qty.closest('label')?.after(out);
+    labelOf(qty)?.after(out);
+    const syncAuto = () => {
+      if (type.value !== 'Investimento') return;
+      const title = (security?.value || '').trim();
+      const desc = el('description'), merchant = el('merchant');
+      const category = el('category'), account = el('account');
+      const cash = el('tradeCashAccount');
+      if (category && !category.value) category.value = 'Investimenti';
+      if (category) category.value = 'Investimenti';
+      if (desc) desc.value = (side?.value === 'sell' ? 'Vendita ' : 'Acquisto ') + title;
+      if (merchant) merchant.value = title;
+      if (account && cash && cash.value) account.value = cash.value;
+      if (commAccount && cash && !commAccount.dataset.userChoice)
+        commAccount.value = cash.value;
+    };
+    const applySlim = () => {
+      const slim = type.value === 'Investimento';
+      form.classList.toggle('tf-invest-slim', slim);
+      if (slim) { const sl = labelOf(side);
+        if (sl && labelOf(security) && labelOf(security).parentElement !== sl.parentElement)
+          sl.after(labelOf(security));
+        const ql = labelOf(qty);
+        if (ql && labelOf(amount) && labelOf(amount).parentElement !== ql.parentElement)
+          ql.after(labelOf(amount));
+        syncAuto(); }
+      else { if (securityHome && labelOf(security) &&
+               labelOf(security).parentElement !== securityHome)
+          securityHome.append(labelOf(security));
+        /* Importo di nuovo al suo posto: fuori dal riquadro titoli
+           nascosto, visibile per spesa/entrata/giroconto. */
+        if (amountHome && labelOf(amount) &&
+            labelOf(amount).parentElement !== amountHome) {
+          if (amountNext && amountNext.parentElement === amountHome)
+            amountNext.before(labelOf(amount));
+          else amountHome.append(labelOf(amount));
+        } }
+    };
     const update = () => {
+      syncAuto();
       const d = P.investmentDerived({
         quantity: Number(qty.value || 0),
         totalAmount: Math.abs(Number(amount.value || 0)),
-        commission: Number(form.elements.namedItem('tradeCommission')?.value || 0),
+        commission: Number(el('tradeCommission')?.value || 0),
       });
       out.textContent = d.unitPrice
         ? 'Prezzo per titolo automatico: ' + d.unitPrice.toLocaleString('it-IT',
@@ -98,7 +175,10 @@
           d.cashTotal.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
         : '';
     };
-    form.addEventListener('input', update); update();
+    form.addEventListener('input', update);
+    form.addEventListener('change', () => { applySlim(); update(); });
+    form.addEventListener('submit', syncAuto, { capture: true });
+    applySlim(); update();
   }
 
   /* --- Categorie: omogeneizzazione + controlli di riconciliazione ------ */
@@ -243,13 +323,6 @@
       if (b.dataset.tfPage) gotoPage(b.dataset.tfPage);
       else { sidebar.classList.add('tf-show-all'); $('#menuToggle')?.click(); }
     });
-    /* Inserimento rapido evidente: pulsante + sempre visibile. */
-    const fab = document.createElement('button');
-    fab.type = 'button'; fab.className = 'tf-quick-add';
-    fab.setAttribute('aria-label', 'Nuova operazione');
-    fab.innerHTML = '<span aria-hidden="true">+</span><small>Nuova operazione</small>';
-    document.body.append(fab);
-    fab.addEventListener('click', () => { const n = $('#newMovement'); if (n) n.click(); });
     /* Panoramica come anteprima: patrimonio, scorciatoie, conti in
        evidenza subito dopo, poi indicatori e grafici esistenti. */
     const home = $('#home');
@@ -278,6 +351,7 @@
   function scan() {
     enhanceStructure();
     enhanceMovementForm($('#movementForm'));
+    const mf = $('#movementForm'); if (mf) enhanceInvestment(mf);
     enhanceCategories();
     enhanceBills();
   }

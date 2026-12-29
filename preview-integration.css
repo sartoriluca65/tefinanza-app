@@ -345,3 +345,30 @@ body.tf-preview.theme-night .kpis .card strong, body.tf-preview.theme-night .met
 body.tf-preview.theme-night .kpis .card small, body.tf-preview.theme-night .metric small { color: #d8e2d4 !important; }
 body.tf-preview.theme-night .credit, body.tf-preview.theme-night .positive { color: #8ff3d2 !important; }
 body.tf-preview.theme-night .debit, body.tf-preview.theme-night .negative { color: #ffb59d !important; }
+
+/* Investimento snello: niente campi duplicati, percorso compatto.
+   Conto generico, categoria, causale, negozio e collegamento sono
+   compilati in automatico dal titolo (una volta sola). */
+#movementForm.tf-invest-slim #accountField,
+#movementForm.tf-invest-slim #descriptionField,
+#movementForm.tf-invest-slim #merchantField,
+#movementForm.tf-invest-slim #relatedField,
+#movementForm.tf-invest-slim #settlementField,
+#movementForm.tf-invest-slim #movementDetails,
+#movementForm.tf-invest-slim #itemSection,
+#movementForm.tf-invest-slim .tf-document-panel,
+#movementForm.tf-invest-slim label:has([name="category"]),
+#movementForm.tf-invest-slim label:has([name="documentNo"]) {
+  display: none !important;
+}
+#movementForm.tf-invest-slim #tradeCalculation .form-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+#movementForm.tf-invest-slim #tradeCalculation .tf-invest-more { margin-top: 8px; }
+#movementForm.tf-invest-slim #tradeCalculation .tf-invest-more summary {
+  cursor: pointer; font-weight: 650; color: var(--tf-petrol);
+}
+#movementForm.tf-invest-slim input[name="securityUnitPrice"] {
+  background: #f3ecdc !important; font-weight: 700;
+}
