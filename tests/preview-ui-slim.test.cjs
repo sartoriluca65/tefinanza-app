@@ -51,4 +51,26 @@ assert.strictEqual(settled.account, 'Conto Sintetico');
 assert.strictEqual(settled.relatedAccountId, 'doss1');
 assert.strictEqual(settled.amount, -2275);
 assert.strictEqual(settled.securityQty, 35);
+
+/* 6. Un solo pannello documento in Nuova operazione: resta il riquadro
+   originale OCR, via il pannello aggiunto che lo duplicava; l'ingresso
+   CSV dell'estratto e integrato nello stesso riquadro. */
+assert.ok(!ui.includes('Scansiona o carica un documento'),
+  'pannello documento aggiunto rimosso');
+assert.ok(!ui.includes('data-tf-doc="scan"'), 'niente pulsante scan duplicato');
+assert.ok(!ui.includes('data-tf-doc="file"'), 'niente pulsante PDF/foto duplicato');
+assert.ok(ui.includes("$('#movementReceiptBox', form)"),
+  'pannello tenuto: riquadro originale movementReceiptBox');
+assert.ok(ui.includes("sheet.textContent = 'Carica estratto CSV'"),
+  'ingresso CSV integrato nel pannello tenuto');
+assert.ok(ui.includes("$('#csvFile')"), 'CSV delega all importazione esistente');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.ok(app.includes('id="movementReceiptBox"'), 'riquadro originale presente');
+assert.ok(app.includes('Aggiungi PDF o foto · Leggi con OCR'),
+  'pulsante OCR originale presente');
+assert.ok(app.includes('accept="application/pdf,image/jpeg,image/png,image/webp,text/plain,.txt"'),
+  'tipi file OCR invariati: PDF, foto, testo');
+assert.ok(app.includes('readDocument(file,0,true)'),
+  'lettura OCR esistente invariata');
+
 console.log('preview-ui-slim: OK');
