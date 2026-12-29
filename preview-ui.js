@@ -98,6 +98,8 @@
        acquisto/vendita, titolo, dossier, regolamento, quantita,
        totale, prezzo automatico, commissione. */
     const securityHome = labelOf(security)?.parentElement;
+    const amountHome = labelOf(amount)?.parentElement;
+    const amountNext = labelOf(amount)?.nextElementSibling;
     if (box && security && labelOf(security)) {
       const sideLabel = labelOf(side);
       if (sideLabel) sideLabel.after(labelOf(security));
@@ -143,10 +145,21 @@
       if (slim) { const sl = labelOf(side);
         if (sl && labelOf(security) && labelOf(security).parentElement !== sl.parentElement)
           sl.after(labelOf(security));
+        const ql = labelOf(qty);
+        if (ql && labelOf(amount) && labelOf(amount).parentElement !== ql.parentElement)
+          ql.after(labelOf(amount));
         syncAuto(); }
-      else if (securityHome && labelOf(security) &&
+      else { if (securityHome && labelOf(security) &&
                labelOf(security).parentElement !== securityHome)
-        securityHome.append(labelOf(security));
+          securityHome.append(labelOf(security));
+        /* Importo di nuovo al suo posto: fuori dal riquadro titoli
+           nascosto, visibile per spesa/entrata/giroconto. */
+        if (amountHome && labelOf(amount) &&
+            labelOf(amount).parentElement !== amountHome) {
+          if (amountNext && amountNext.parentElement === amountHome)
+            amountNext.before(labelOf(amount));
+          else amountHome.append(labelOf(amount));
+        } }
     };
     const update = () => {
       syncAuto();
