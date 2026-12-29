@@ -6,7 +6,7 @@ test('Confermare uno scontrino salva documento e movimento senza variabili del m
   const context={C,state,docDraft:{text:'NEGOZIO DI PROVA\nLATTE 3,00\nTOTALE 3,00',account:'Conto di prova',kind:'Scontrino',method:'Test'},
     $:get,matchingExpenses:()=>[],esc:String,euro:String,today:()=> '2026-10-29',dateLabel:String,
     categoryInput:()=>'',itemInputs:()=>'',wireItems:()=>{},readItems:()=>[{name:'Latte',qty:1,total:3,category:'Alimentari'}],
-    change:async fn=>{fn(state);return true},toast:()=>{}};
+    change:async fn=>{fn(state);return true},toast:()=>{},ocrVerificationHTML:()=>'',wireOcrChoices:()=>{}};
   vm.createContext(context);
   const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
   vm.runInContext(source.slice(source.indexOf('function reviewReceipt(){'),source.indexOf('function reviewStatement(){')),context);
