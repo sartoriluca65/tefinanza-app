@@ -372,3 +372,65 @@ body.tf-preview.theme-night .debit, body.tf-preview.theme-night .negative { colo
 #movementForm.tf-invest-slim input[name="securityUnitPrice"] {
   background: #f3ecdc !important; font-weight: 700;
 }
+
+/* Pulsante Esci e vicini in intestazione alto a destra: la regola generale
+   topbar forzava testo avorio, ma Esci conservava il fondo bianco legacy
+   (avorio su bianco, contrasto 1,12:1). Fondo avorio pieno e testo
+   petrolio profondo in tutti gli stati; vicini in palette. */
+body.tf-preview .app-topbar .exit-top-button,
+body.tf-preview .app-topbar .top-exit {
+  background: var(--tf-ivory) !important; background-color: var(--tf-ivory) !important;
+  color: var(--tf-petrol-deep) !important; opacity: 1 !important;
+  border: 2px solid var(--tf-brass) !important; font-weight: 800;
+  box-shadow: 0 2px 8px rgba(9,42,38,.35);
+}
+body.tf-preview .app-topbar .exit-top-button:hover,
+body.tf-preview .app-topbar .top-exit:hover {
+  background: #f3e8cf !important; background-color: #f3e8cf !important;
+  color: var(--tf-petrol-deep) !important; border-color: var(--tf-copper) !important;
+}
+body.tf-preview .app-topbar .exit-top-button:focus-visible,
+body.tf-preview .app-topbar .top-exit:focus-visible {
+  background: var(--tf-ivory) !important; color: var(--tf-petrol-deep) !important;
+  outline: 3px solid var(--tf-brass) !important; outline-offset: 3px;
+}
+body.tf-preview .app-topbar .exit-top-button:active,
+body.tf-preview .app-topbar .top-exit:active {
+  background: var(--tf-copper-dark) !important; background-color: var(--tf-copper-dark) !important;
+  color: #ffffff !important; border-color: var(--tf-brass) !important;
+}
+body.tf-preview .app-topbar .top-icon,
+body.tf-preview .app-topbar .profile-button,
+body.tf-preview .app-topbar .night-theme-toggle,
+body.tf-preview .app-topbar .ambient-toggle {
+  background: rgba(247,241,229,.14) !important; color: var(--tf-ivory) !important;
+  border: 1px solid rgba(217,164,65,.65) !important; opacity: 1 !important;
+}
+body.tf-preview .app-topbar .top-icon:hover,
+body.tf-preview .app-topbar .profile-button:hover,
+body.tf-preview .app-topbar .night-theme-toggle:hover,
+body.tf-preview .app-topbar .ambient-toggle:hover {
+  background: rgba(247,241,229,.26) !important; color: #ffffff !important;
+  border-color: var(--tf-brass) !important;
+}
+body.tf-preview .app-topbar .profile-button > span:first-child {
+  background: var(--tf-brass) !important; color: var(--tf-petrol-deep) !important;
+}
+body.tf-preview .app-topbar #menuToggle {
+  background: var(--tf-ivory) !important; color: var(--tf-petrol-deep) !important;
+  border: 2px solid var(--tf-brass) !important;
+}
+body.tf-preview .app-topbar #menuToggle:hover,
+body.tf-preview .app-topbar #menuToggle:active {
+  background: #f3e8cf !important; color: var(--tf-petrol-deep) !important;
+  border-color: var(--tf-copper) !important;
+}
+body.tf-preview .app-topbar .ambient-player:hover,
+body.tf-preview .app-topbar .ambient-player:focus-within {
+  background: var(--tf-petrol-deep) !important; color: var(--tf-ivory) !important;
+}
+body.tf-preview.theme-night .app-topbar .exit-top-button,
+body.tf-preview.theme-night .app-topbar .top-exit {
+  background: var(--tf-ivory) !important; color: var(--tf-petrol-deep) !important;
+  border-color: var(--tf-brass) !important;
+}
