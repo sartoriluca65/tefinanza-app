@@ -73,4 +73,17 @@ assert.ok(app.includes('accept="application/pdf,image/jpeg,image/png,image/webp,
 assert.ok(app.includes('readDocument(file,0,true)'),
   'lettura OCR esistente invariata');
 
+
+/* 7. Pulsante Esci in alto a destra leggibile: fondo avorio pieno e testo
+   petrolio profondo in tutti gli stati, niente avorio su bianco legacy. */
+assert.ok(css.includes('body.tf-preview .app-topbar .exit-top-button'),
+  'regola dedicata pulsante Esci');
+assert.ok(css.includes('background: var(--tf-ivory) !important; background-color: var(--tf-ivory) !important;'),
+  'Esci fondo avorio pieno');
+assert.ok(css.includes('.exit-top-button:hover'), 'Esci hover leggibile');
+assert.ok(css.includes('.exit-top-button:focus-visible'), 'Esci focus leggibile');
+assert.ok(css.includes('.exit-top-button:active'), 'Esci attivo leggibile');
+assert.ok(css.includes('body.tf-preview .app-topbar .profile-button > span:first-child'),
+  'vicini intestazione in palette');
+
 console.log('preview-ui-slim: OK');
