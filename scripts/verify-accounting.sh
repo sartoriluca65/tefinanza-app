@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+exec > >(tee /tmp/verify-diag.log) 2>&1
+trap 'ec=$?; if [ $ec -ne 0 ]; then msg=$(tail -c 3000 /tmp/verify-diag.log | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}"); echo "::error title=verify-diagnostic::$msg"; fi' EXIT
 cd "$(dirname "$0")/.."
 python3 tools/accounting/oracle.py --check
 node scripts/check-structure.mjs
