@@ -97,8 +97,8 @@
     /* Titolo e importo totale dentro il riquadro titoli, in ordine:
        acquisto/vendita, titolo, dossier, regolamento, quantita,
        totale, prezzo automatico, commissione. */
+    const securityHome = labelOf(security)?.parentElement;
     if (box && security && labelOf(security)) {
-      const grid = box.querySelector('.form-grid:last-of-type') || box;
       const sideLabel = labelOf(side);
       if (sideLabel) sideLabel.after(labelOf(security));
       const qtyLabel = labelOf(qty), amountLabel = labelOf(amount);
@@ -140,7 +140,13 @@
     const applySlim = () => {
       const slim = type.value === 'Investimento';
       form.classList.toggle('tf-invest-slim', slim);
-      if (slim) syncAuto();
+      if (slim) { const sl = labelOf(side);
+        if (sl && labelOf(security) && labelOf(security).parentElement !== sl.parentElement)
+          sl.after(labelOf(security));
+        syncAuto(); }
+      else if (securityHome && labelOf(security) &&
+               labelOf(security).parentElement !== securityHome)
+        securityHome.append(labelOf(security));
     };
     const update = () => {
       syncAuto();
