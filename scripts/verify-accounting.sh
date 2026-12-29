@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec > >(tee /tmp/verify-diag.log) 2>&1
-trap 'ec=$?; if [ $ec -ne 0 ]; then msg=$(tail -c 3000 /tmp/verify-diag.log | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}"); echo "::error title=verify-diagnostic::$msg"; fi' EXIT
 cd "$(dirname "$0")/.."
 python3 tools/accounting/oracle.py --check
 node scripts/check-structure.mjs
@@ -24,7 +22,7 @@ if [ -z "${CHROMIUM_PATH:-}" ]; then
   CHROMIUM_PATH=$(command -v chromium || command -v google-chrome || command -v google-chrome-stable)
   export CHROMIUM_PATH
 fi
-node tools/accounting/lifecycle.browser.cjs
-node tools/accounting/income-transfer.browser.cjs
-node tools/accounting/allocated-transfer.browser.cjs
-node tools/accounting/bills.browser.cjs
+node tools/accounting/lifecycle.browser.cjs > /tmp/lifecycle.log 2>&1 || { tail -c 2500 /tmp/lifecycle.log | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/^/::error title=diag-lifecycle::/'; exit 1; }; cat /tmp/lifecycle.log
+node tools/accounting/income-transfer.browser.cjs > /tmp/income-transfer.log 2>&1 || { tail -c 2500 /tmp/income-transfer.log | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/^/::error title=diag-income-transfer::/'; exit 1; }; cat /tmp/income-transfer.log
+node tools/accounting/allocated-transfer.browser.cjs > /tmp/allocated-transfer.log 2>&1 || { tail -c 2500 /tmp/allocated-transfer.log | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/^/::error title=diag-allocated-transfer::/'; exit 1; }; cat /tmp/allocated-transfer.log
+node tools/accounting/bills.browser.cjs > /tmp/bills.log 2>&1 || { tail -c 2500 /tmp/bills.log | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/^/::error title=diag-bills::/'; exit 1; }; cat /tmp/bills.log
