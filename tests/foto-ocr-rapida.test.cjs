@@ -35,3 +35,16 @@ test('screenshot intero: ritaglio stretto sul documento centrale',()=>{
  const s=C.ocrCanvasScale(b.width,b.height);
  assert.ok(b.width*s*b.height*s<=3200000*1.01);
 });
+test('mai rotellina infinita: timeout brevi, fasi visibili, warm-up',()=>{
+ assert.match(app,/8000,'Caricamento motore di lettura'/);
+ assert.match(app,/20000,'Avvio motore di lettura'/);
+ assert.match(app,/8000,'Preparazione lettura'/);
+ assert.match(app,/45000,'Lettura foto'/);
+ assert.doesNotMatch(app,/90000,'Avvio lettura'|120000,'Lettura foto'|30000,'Caricamento motore/);
+ assert.match(app,/Carico lingua/);
+ assert.match(app,/errorHandler/);
+ assert.match(app,/warmOcrWorker/);
+ assert.match(app,/Date\.now\(\)-ocrStarted<50000/);
+ assert.match(app,/vendor\/tesseract\.min\.js/);
+ assert.doesNotMatch(app,/cdn[^'"]*tesseract|tesseract[^'"]*cdn/i);
+});
