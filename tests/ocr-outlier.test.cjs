@@ -72,10 +72,21 @@ test('nomi prodotto pattern scontrino lungo', () => {
   }
 });
 
-test('spinner carica PDF centrato verso destra', () => {
+test('rotellina di fianco a Carica estratto CSV, centrata nello spazio vuoto', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'preview-integration.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'preview-ui.js'), 'utf8');
+  // Il pulsante CSV sta prima dello stato: durante la lettura il pannello
+  // e una riga flessibile e lo stato, con flex:1, centra la rotellina
+  // nello spazio vuoto alla destra del pulsante, non sotto.
+  assert.ok(ui.includes('status.before(sheet)'));
   assert.ok(css.includes('#movementFileStatus[aria-busy="true"]'));
-  assert.ok(css.includes('justify-content:flex-end'));
-  assert.ok(css.includes('padding-right:32%'));
+  assert.ok(css.includes('justify-content:center'));
+  assert.ok(css.includes('#movementReceiptBox:has(>#movementFileStatus[aria-busy="true"])'));
+  assert.ok(css.includes('flex:1 1 120px'));
+  assert.ok(css.includes('align-items:center'));
+  assert.ok(!css.includes('padding-right:32%'));
   assert.ok(css.includes('.ocr-spinner'));
+  // A fine lettura la rotellina sparisce: aria-busy rimosso nel finally.
+  assert.ok(app.includes("status.removeAttribute('aria-busy')"));
 });
