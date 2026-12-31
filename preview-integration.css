@@ -137,7 +137,7 @@ body.tf-preview dialog::backdrop { background: rgba(9,42,38,.55); }
 .tf-bill-status[data-status="da pagare"] { background: #f7e8cf; color: #6b4a08; }
 .tf-bill-status[data-status="da verificare"] { background: #f6ddd2; color: #7a3418; }
 body.tf-preview .tf-homog-row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid rgba(14,58,52,.12); flex-wrap:wrap; }
-body.tf-preview .receipt-item input[data-tf-full], body.tf-preview .receipt-item input[data-tf-disc] { max-width: 110px; }
+body.tf-preview .receipt-item input[data-item="unitPrice"], body.tf-preview .receipt-item input[data-item="discount"], body.tf-preview .receipt-item input[data-item="total"] { max-width: 130px; font-variant-numeric: tabular-nums; }
 body.tf-preview.theme-night {
   --ink: #f0e9d8; --muted: #b9c4bb; --paper: #0a2420; --line: #2c4a43;
   background: radial-gradient(ellipse 70% 45% at 100% 0, rgba(217,164,65,.16), transparent 60%), #0a2420;

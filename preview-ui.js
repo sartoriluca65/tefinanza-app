@@ -48,7 +48,15 @@
     enhanceInvestment(form);
   }
 
-  /* --- Altri dettagli: prezzo pieno, sconto/reso, netto ---------------- */
+  /* --- Altri dettagli: prezzo unitario, sconto/reso, totale riga -----
+     I campi sono quelli nativi della riga articolo (app.js itemRow):
+     articolo, quantita, prezzo unitario, sconto/reso (vuoto se nessuno),
+     totale riga, categoria. Il calcolo automatico totale riga =
+     quantita x prezzo unitario - sconto/reso, e il ricalcolo del prezzo
+     unitario modificando il totale, sono collegati da wireItems in
+     app.js per entrambe le schermate (operazione e controllo documento).
+     Qui non si aggiungono campi duplicati "prezzo pieno/sconto" vuoti:
+     eventuali campi legacy vengono rimossi. */
   function enhanceDetailLines(form) {
     const box = $('#itemInputs', form); if (!box) return;
     const details = box.closest('details');
@@ -57,29 +65,7 @@
       if (summary && !/altri dettagli/i.test(summary.textContent))
         summary.textContent = 'Altri dettagli facoltativi — ' + summary.textContent;
     }
-    const wireRow = (row) => {
-      if (row.dataset.tfDetail) return; row.dataset.tfDetail = '1';
-      const total = row.querySelector('[data-item="total"]'); if (!total) return;
-      const full = document.createElement('input');
-      full.type = 'number'; full.step = '.01'; full.placeholder = 'Prezzo pieno';
-      full.setAttribute('aria-label', 'Prezzo pieno riga EUR'); full.dataset.tfFull = '';
-      const disc = document.createElement('input');
-      disc.type = 'number'; disc.step = '.01'; disc.placeholder = 'Sconto/reso';
-      disc.setAttribute('aria-label', 'Sconto o reso riga EUR da sottrarre'); disc.dataset.tfDisc = '';
-      total.before(full, disc);
-      const recalc = () => {
-        if (full.value === '' && disc.value === '') return;
-        total.value = P.detailLineNet({
-          fullPrice: Number(full.value || 0), discount: Number(disc.value || 0),
-        }).toFixed(2);
-        total.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      full.addEventListener('input', recalc);
-      disc.addEventListener('input', recalc);
-    };
-    $$('.receipt-item', box).forEach(wireRow);
-    new MutationObserver(() => $$('.receipt-item', box).forEach(wireRow))
-      .observe(box, { childList: true });
+    $$('[data-tf-full], [data-tf-disc]', box).forEach((el) => el.remove());
   }
 
   /* --- Investimento snello: un unico percorso compatto -----------------
