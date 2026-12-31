@@ -94,6 +94,16 @@ function correctReceiptName(name){
    solo se il ritaglio riduce l'area in modo significativo (<=85%):
    pagine piene ed estratti conto restano interi. Funzione pura, usata
    da cleanCanvas in app.js su una sonda ridotta dell'immagine. */
+
+/* Screenshot/foto: riconoscimento anche con MIME vuoto (Safari) da estensione,
+   e ritaglio dedicato per screenshot larghi da computer: via barra browser
+   in alto e margini laterali, il documento centrale resta grande per OCR. */
+function isImageFile(name='',type=''){return /^image\//i.test(type||'')||/\.(png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(name||'')}
+function screenshotCropBox(width,height){
+  if(!width||!height||width/height<1.3)return{x:0,y:0,width:width||0,height:height||0,cropped:false};
+  const y=Math.round(height*0.12),x=Math.round(width*0.18);
+  return{x,y,width:width-2*x,height:height-y,cropped:true};
+}
 function ocrContentBox(luminance,width,height,options={}){
   const threshold=options.threshold??160;
   let w=width,h=height,data=luminance;
@@ -808,5 +818,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,detectBrokerStatement,parseBrokerStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,isImageFile,screenshotCropBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,detectBrokerStatement,parseBrokerStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -66,10 +66,10 @@ assert.ok(ui.includes("sheet.textContent = 'Carica estratto CSV'"),
 assert.ok(ui.includes("$('#csvFile')"), 'CSV delega all importazione esistente');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 assert.ok(app.includes('id="movementReceiptBox"'), 'riquadro originale presente');
-assert.ok(app.includes('Aggiungi PDF o foto · Leggi con OCR'),
+assert.ok(app.includes('Aggiungi PDF, foto o screenshot · Leggi con OCR'),
   'pulsante OCR originale presente');
-assert.ok(app.includes('accept="application/pdf,image/jpeg,image/png,image/webp,text/plain,.txt"'),
-  'tipi file OCR invariati: PDF, foto, testo');
+assert.ok(app.includes('accept="application/pdf,image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,text/plain,.txt,.csv"'),
+  'tipi file OCR: PDF, foto/screenshot, testo, CSV');
 assert.ok(app.includes('readDocument(file,0,true)'),
   'lettura OCR esistente invariata');
 
