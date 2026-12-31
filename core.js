@@ -122,8 +122,8 @@ function ocrContentBox(luminance,width,height,options={}){
    quelle esistenti: Alimentari per cibo e bibite (non esiste Bibite ne
    Verdura), Casa per pulizia/igiene, Altro solo per non alimentari
    come sacchetto e shoppers. */
-const receiptBrands=new Set(('stuffer barilla dececco rummo garofalo divella voiello granarolo parmalat milbona combino alesto marlene melinda valfrutta rio callipo star knorr maggi heinz mutti cirio buitoni cameo findus orogel bonduelle aia wuber beretta negromi rigamonti levoni fiorucci montorsi ambrosoli rigoni zuegg hero pfanner santal yoga dole chiquita levissima ferrarelle uliveto rocchetta guizza sangemini lilia ferrero kinder plasmon mellin hipp pampers huggies dash dixan ace vanish finish pril svelto nelsen napisan lysoform colgate nivea garnier dove palmolive galbani philadelphia danone yomo activia mulino bianco panestelle').split(' '));
-const receiptAbbreviations={crois:'croissant',croiss:'croissant',albic:'albicocca',mozz:'mozzarella',parm:'parmigiano',prosciut:'prosciutto',mortad:'mortadella',pomod:'pomodoro',peper:'peperoni',bib:'bibita',bev:'bevanda',deters:'detersivo',igien:'igienica',surgel:'surgelato',integr:'integrale',biolog:'biologico',extraverg:'extravergine',evo:'extravergine',pass:'passata',form:'formaggio',sal:'salame',bres:'bresaola',panc:'pancetta',salsicc:'salsiccia',hamb:'hamburger',polp:'polpette',cotol:'cotoletta',merl:'merluzzo',salm:'salmone',gamb:'gamberi',spin:'spinaci',zucch:'zucchine',melanz:'melanzane',carot:'carote',cipol:'cipolle',pat:'patate',insal:'insalata',frag:'fragole',ban:'banane',aran:'arance',lim:'limoni',yog:'yogurt',bisc:'biscotti',crack:'crackers',griss:'grissini',focacc:'focaccia',piad:'piadina',tortell:'tortellini',rav:'ravioli',gnoc:'gnocchi',spagh:'spaghetti',tagliat:'tagliatelle',fettucc:'fettuccine',lasagn:'lasagne',ton:'tonno',acc:'acciughe',sard:'sardine',caf:'caffe',ciocc:'cioccolato',marmell:'marmellata',crem:'crema'};
+const receiptBrands=new Set(('stuffer barilla dececco rummo garofalo divella voiello granarolo parmalat milbona combino alesto marlene melinda valfrutta rio callipo star knorr maggi heinz mutti cirio buitoni cameo findus orogel bonduelle aia wuber beretta negromi rigamonti levoni fiorucci montorsi ambrosoli rigoni zuegg hero pfanner santal yoga dole chiquita levissima ferrarelle uliveto rocchetta guizza sangemini lilia ferrero kinder plasmon mellin hipp pampers huggies dash dixan ace vanish finish pril svelto nelsen napisan lysoform colgate nivea garnier dove palmolive galbani philadelphia danone yomo activia mulino bianco panestelle pompad rodolfi stuffer heinz caputo potere prealpi de cecco philadelphia kellogg pavesi copes raffo andreas keller kuoko morato sottilette brazzale insalata eldorada anica').split(' '));
+const receiptAbbreviations={crois:'croissant',croiss:'croissant',albic:'albicocca',mozz:'mozzarella',parm:'parmigiano',prosciut:'prosciutto',mortad:'mortadella',pomod:'pomodoro',peper:'peperoni',bib:'bibita',bev:'bevanda',deters:'detersivo',igien:'igienica',surgel:'surgelato',integr:'integrale',biolog:'biologico',extraverg:'extravergine',evo:'extravergine',pass:'passata',form:'formaggio',sal:'salame',bres:'bresaola',panc:'pancetta',salsicc:'salsiccia',hamb:'hamburger',polp:'polpette',cotol:'cotoletta',merl:'merluzzo',salm:'salmone',gamb:'gamberi',spin:'spinaci',zucch:'zucchine',melanz:'melanzane',carot:'carote',cipol:'cipolle',pat:'patate',insal:'insalata',frag:'fragole',ban:'banane',aran:'arance',lim:'limoni',yog:'yogurt',bisc:'biscotti',crack:'crackers',griss:'grissini',focacc:'focaccia',piad:'piadina',tortell:'tortellini',rav:'ravioli',gnoc:'gnocchi',spagh:'spaghetti',tagliat:'tagliatelle',fettucc:'fettuccine',lasagn:'lasagne',ton:'tonno',acc:'acciughe',sard:'sardine',caf:'caffe',ciocc:'cioccolato',marmell:'marmellata',crem:'crema',pas:'pasta',inf:'infuso',zenz:'zenzero',lihone:'limone',blihone:'limone',ret:'',aff:'affettato',gastronom:'gastronomia',spuntin:'spuntinelle'};
 const receiptFormatWords=new Set(('gr g kg mg lt l cl ml dl pz pezzi conf confezione pacco pacchetto vaschetta vasetto barattolo bottiglia lattina sleek brick tetrapak cartone scatola bustina busta sacco rotoli rotolo fogli pezzo formato maxi mini family risparmio convenienza offerta promo shoppers shopper bio biologico biologica premium selezione speciale tradizionale classico classica originale uht ps parzialmente scremato intero intera angus bovino bovina suino suina vitello manzo').split(' '));
 function simplifyReceiptName(rawName){
   let corrected=correctReceiptName(String(rawName||'').trim());
@@ -138,6 +138,9 @@ function simplifyReceiptName(rawName){
     phrase(/\bcroissant\b.*\bcrema\b/,'croissant alla crema')||
     phrase(/\bcroissant\b/,'croissant')||
     phrase(/\blemon soda\b|\bsoda lemon\b/,'lemon soda')||
+    phrase(/\bzenzero\b|\bzenzer\w*\b/,'infuso zenzero e limone')||
+    phrase(/\binfuso\b.*\blimone\b/,'infuso al limone')||
+    phrase(/\binfuso\b/,'infuso')||
     phrase(/\bpasta sfoglia\b|\bsfoglia\b.*\bpasta\b/,'pasta sfoglia')||
     phrase(/\bpassata rustica\b/,'passata rustica')||
     phrase(/\bpassata\b/,'passata di pomodoro')||
@@ -191,7 +194,7 @@ function simplifyReceiptName(rawName){
   let name=kept.slice(0,4).join(' ');
   return name[0].toUpperCase()+name.slice(1);
 }
-const receiptFoodWords=new Set(('hamburger croissant lemon soda bibita peperoni pomodoro passata sfoglia latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori insalata patate cipolle aglio carote zucchine melanzane peperone mele mela pere pera banane arance limoni fragole acqua vino birra succo mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental asiago taleggio mascarpone panna gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa porchetta arrosto polpette cotoletta bistecca filetto costata spalla coscia petto baguette ciabatta panino piadina tortilla lasagne tortellini ravioli gnocchi spaghetti penne fusilli rigatoni farfalle bucatini linguine tagliatelle fettuccine pappardelle pastina minestra zuppa brodo dado aceto maionese ketchup senape spezie the tisana camomilla orzo farro quinoa couscous polenta semolino tapioca lievito bicarbonato amido fecola pangrattato grissini taralli friselle crostini snack patatine popcorn arachidi pistacchi anacardi datteri fichi albicocche pesche susine mirtilli lamponi more ribes avocado mango papaya cocco castagne zucca carciofi asparagi fagiolini taccole bietole cicoria radicchio rucola lattuga valeriana indivia scarola verza cavolo cavolini porri scalogno ravanelli barbabietole topinambur sedano finocchio funghi champignon porcini tartufo').split(' '));
+const receiptFoodWords=new Set(('infuso zenzero hamburger croissant lemon soda bibita peperoni pomodoro passata sfoglia latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori insalata patate cipolle aglio carote zucchine melanzane peperone mele mela pere pera banane arance limoni fragole acqua vino birra succo mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental asiago taleggio mascarpone panna gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa porchetta arrosto polpette cotoletta bistecca filetto costata spalla coscia petto baguette ciabatta panino piadina tortilla lasagne tortellini ravioli gnocchi spaghetti penne fusilli rigatoni farfalle bucatini linguine tagliatelle fettuccine pappardelle pastina minestra zuppa brodo dado aceto maionese ketchup senape spezie the tisana camomilla orzo farro quinoa couscous polenta semolino tapioca lievito bicarbonato amido fecola pangrattato grissini taralli friselle crostini snack patatine popcorn arachidi pistacchi anacardi datteri fichi albicocche pesche susine mirtilli lamponi more ribes avocado mango papaya cocco castagne zucca carciofi asparagi fagiolini taccole bietole cicoria radicchio rucola lattuga valeriana indivia scarola verza cavolo cavolini porri scalogno ravanelli barbabietole topinambur sedano finocchio funghi champignon porcini tartufo').split(' '));
 function receiptItemCategory(name,rules={},originalName=''){
   const learned=rules[normalized(originalName)]||rules[normalized(name)];
   if(learned)return learned;
@@ -359,6 +362,30 @@ function parseReceipt(text,rules={}){
   return{merchant,date,total,items,check:receiptCheck(items,total||undefined)};
 }
 function receiptDocumentNumber(text){let m=String(text||'').match(/(?:documento|scontrino|ricevuta|fattura|doc\.?)\s*(?:n\.?|nr\.?|numero|#)?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\/-]{2,})/i);return m?m[1].toUpperCase():''}
+
+/* Unione testi di sezioni OCR sovrapposte dello stesso scontrino lungo:
+   la coda della sezione precedente e la testa della successiva si
+   sovrappongono; le righe duplicate dell'overlap vengono tolte una
+   sola volta (confronto normalizzato, tollerata 1 riga diversa).
+   Senza overlap riconoscibile i testi si concatenano. */
+function mergeOcrSectionTexts(texts){
+  const normLine=l=>normalized(l).replace(/\s+/g,' ').trim();
+  let lines=[];
+  for(const text of texts||[]){
+    const part=String(text||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+    if(!part.length)continue;
+    if(!lines.length){lines=part;continue}
+    let best=0;
+    const maxK=Math.min(18,lines.length,part.length);
+    for(let k=maxK;k>=2;k--){
+      const tail=lines.slice(-k).map(normLine),head=part.slice(0,k).map(normLine);
+      let same=0;for(let i=0;i<k;i++)if(tail[i]===head[i])same++;
+      if(same>=k-1&&same>=Math.ceil(k*0.7)){best=k;break}
+    }
+    lines=lines.concat(part.slice(best));
+  }
+  return lines.join('\n');
+}
 /* Doppia lettura OCR: confronta due (o tre) letture indipendenti dello
    stesso documento riusando il parser su ognuna.
    - Negozio vuoto in una lettura e presente nell'altra non e un conflitto
@@ -440,7 +467,9 @@ function compareReceiptReadings(texts,rules={}){
         if(Math.round((Number(other.unitPrice)||0)*100)===Math.round((Number(item.unitPrice)||0)*100))score+=2;
         if((other.discount||0)===(item.discount||0))score+=1;
       }
-      score+=nameSimilarity(other.name,item.name)*8;
+      const sim=nameSimilarity(other.name,item.name);
+      if(cents(other.total)!==cents(item.total)&&sim<0.4)return -9;
+      score+=sim*8;
       best=Math.max(best,score);
     }
     return best;
@@ -482,11 +511,28 @@ function compareReceiptReadings(texts,rules={}){
   const totalCents=cents(chosen.total);
   const readingQuadrates=readings.map(r=>totalCents>0&&r.items.length>0&&Math.abs(cents(r.total)-r.items.reduce((s,i)=>s+cents(i.total),0))<=1&&cents(r.total)===totalCents);
   const bestReading=readingQuadrates.findIndex(Boolean);
+  /* Consenso ancorato a UNA lettura base: quella che quadra col totale
+     concordato, altrimenti la piu vicina al totale. Mai l'unione delle
+     colonne di tutte le letture: righe presenti in una sola lettura o
+     allineate male sommavano due volte (223,37 invece di 134,72) o
+     fondevano righe ripetute perdendone altre (124,08). Le altre
+     letture servono a verificare importi e nomi riga per riga. */
+  const readingSums=readings.map(r=>r.items.reduce((sum,i)=>sum+cents(i.total),0));
+  let baseIdx=0,bestBaseScore=-Infinity;
+  readings.forEach((r,idx)=>{
+    let score=0;
+    if(readingQuadrates[idx])score+=1000000;
+    if(totalCents>0)score-=Math.abs(readingSums[idx]-totalCents);
+    score+=Math.min(r.items.length,200);
+    if(score>bestBaseScore){bestBaseScore=score;baseIdx=idx}
+  });
+  const baseQuadrates=!!readingQuadrates[baseIdx];
   const consensusItems=[];
-  columns.forEach((column,columnIndex)=>{
-    const present=[...column.entries.entries()].sort((a,b)=>a[0]-b[0]);
-    /* Maggioranza di assenza con 3 letture: riga spuria in una sola. */
-    if(present.length<=n/2&&n>=3&&present.length<n/2)return;
+  const baseColumns=new Map();
+  columns.forEach(column=>{if(column.entries.has(baseIdx))baseColumns.set(column.entries.get(baseIdx),column)});
+  readings[baseIdx].items.forEach((baseItem,rowIndex)=>{
+    const column=baseColumns.get(baseItem);
+    const present=column?[...column.entries.entries()].sort((a,b)=>a[0]-b[0]):[[baseIdx,baseItem]];
     const amountGroups=new Map();
     present.forEach(([idx,item])=>{const k=amountKey(item);if(!amountGroups.has(k))amountGroups.set(k,[]);amountGroups.get(k).push(idx)});
     const amountMajority=[...amountGroups.values()].find(g=>g.length>n/2);
@@ -494,44 +540,48 @@ function compareReceiptReadings(texts,rules={}){
     const nameGroups=new Map();
     present.forEach(([idx,item])=>{const k=normalized(item.name);if(!nameGroups.has(k))nameGroups.set(k,[]);nameGroups.get(k).push(idx)});
     const nameMajority=[...nameGroups.values()].find(g=>g.length>n/2);
-    let chosenEntry=null,rowConflict=null;
-    if(present.length>n/2&&(amountsAgree||amountMajority)){
-      /* Importi a posto: resta solo il nome. */
-      const amountIdx=amountMajority?amountMajority[0]:present[0][0];
-      if(nameMajority)chosenEntry=[nameMajority[0],column.entries.get(nameMajority[0])];
-      else{
-        const candidates=present.map(([idx,item])=>({idx,item,repeat:(nameCounts.get(normalized(item.name))||0)-present.filter(([,o])=>normalized(o.name)===normalized(item.name)).length,score:nameScore(item.name)}));
-        const close=candidates.every((c,k)=>k===0||nameSimilarity(candidates[0].item.name,c.item.name)>=0.7||editDistance(normalized(candidates[0].item.name),normalized(c.item.name))<=2);
-        const repeated=candidates.filter(c=>c.repeat>0).sort((a,b)=>b.repeat-a.repeat||b.score-a.score||a.idx-b.idx);
-        if(repeated.length&&repeated[0].repeat>(candidates.find(c=>c!==repeated[0])?.repeat||0))chosenEntry=[repeated[0].idx,repeated[0].item];
-        else if(close){
-          const ranked=[...candidates].sort((a,b)=>b.score-a.score||a.idx-b.idx);
-          chosenEntry=[ranked[0].idx,ranked[0].item];
-        }else rowConflict='nome articolo diverso tra le letture';
-      }
-      if(chosenEntry){
-        const base=column.entries.get(amountIdx);
-        consensusItems.push({...base,name:chosenEntry[1].name,category:chosenEntry[1].category});
-        return;
-      }
+    let chosenName=baseItem.name,chosenCategory=baseItem.category,rowConflict=null;
+    if(nameMajority){const e=column.entries.get(nameMajority[0]);chosenName=e.name;chosenCategory=e.category}
+    else if(present.length>1){
+      const candidates=present.map(([idx,item])=>({idx,item,repeat:(nameCounts.get(normalized(item.name))||0)-present.filter(([,o])=>normalized(o.name)===normalized(item.name)).length,score:nameScore(item.name)}));
+      const close=candidates.every((c,k)=>k===0||nameSimilarity(candidates[0].item.name,c.item.name)>=0.7||editDistance(normalized(candidates[0].item.name),normalized(c.item.name))<=2);
+      const repeated=candidates.filter(c=>c.repeat>0).sort((a,b)=>b.repeat-a.repeat||b.score-a.score||a.idx-b.idx);
+      if(repeated.length&&repeated[0].repeat>(candidates.find(c=>c!==repeated[0])?.repeat||0)){chosenName=repeated[0].item.name;chosenCategory=repeated[0].item.category}
+      else if(close){const ranked=[...candidates].sort((a,b)=>b.score-a.score||a.idx-b.idx);chosenName=ranked[0].item.name;chosenCategory=ranked[0].item.category}
+      else if(amountsAgree||amountMajority)rowConflict='nome articolo diverso tra le letture';
     }
-    if(!rowConflict){
-      if(present.length<n)rowConflict='riga presente in una sola lettura';
-      else rowConflict='importi riga diversi tra le letture';
+    consensusItems.push({...baseItem,name:chosenName,category:chosenCategory});
+    if(!amountsAgree&&!amountMajority)rowConflict='importi riga diversi tra le letture';
+    else if(amountMajority&&!amountMajority.includes(baseIdx))rowConflict='importi riga diversi tra le letture';
+    if(rowConflict){
+      conflicts.push({
+        field:'item-'+rowIndex,
+        label:'Riga '+(rowIndex+1)+' ('+rowConflict+')',
+        rowIndex,
+        values:readings.map((r,idx)=>itemLabel(column?column.entries.get(idx)||null:null)),
+        raw:readings.map((r,idx)=>column?column.entries.get(idx)||null:null)
+      });
     }
-    /* Segnaposto di consenso: variante della lettura che quadra, se c'e,
-       altrimenti prima presente. Il conflitto resta da scegliere. */
-    const placeholder=(amountMajority&&column.entries.get(amountMajority[0]))||(bestReading>=0&&column.entries.get(bestReading))||present[0][1];
-    const rowIndex=consensusItems.length;
-    consensusItems.push({...placeholder});
-    conflicts.push({
-      field:'item-'+columnIndex,
-      label:'Riga '+(rowIndex+1)+' ('+rowConflict+')',
-      rowIndex,
-      values:readings.map((r,idx)=>itemLabel(column.entries.get(idx)||null)),
-      raw:readings.map((r,idx)=>column.entries.get(idx)||null)
-    });
   });
+  /* Righe viste solo in altre letture: se la base quadra sono duplicati
+     o spurie e si scartano in silenzio; se la base non quadra restano
+     un dubbio singolo per riga, da aggiungere o scartare a scelta. */
+  if(!baseQuadrates){
+    let extra=0;
+    columns.forEach(column=>{
+      if(column.entries.has(baseIdx))return;
+      const present=[...column.entries.entries()];
+      if(n>=3&&present.length<n/2)return;
+      conflicts.push({
+        field:'item-extra-'+extra,
+        label:'Riga vista in una sola lettura: aggiungerla?',
+        rowIndex:100000+extra,
+        values:readings.map((r,idx)=>itemLabel(column.entries.get(idx)||null)),
+        raw:readings.map((r,idx)=>column.entries.get(idx)||null)
+      });
+      extra++;
+    });
+  }
   chosen.items=consensusItems;
   chosen.check=receiptCheck(consensusItems,chosen.total||undefined);
   const itemsTotalCents=consensusItems.reduce((sum,i)=>sum+cents(i.total),0);
@@ -621,5 +671,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
