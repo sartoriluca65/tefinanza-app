@@ -232,7 +232,75 @@ function receiptItemCategory(name,rules={},originalName=''){
   const fallback=categoryFor(name,rules);
   return fallback==='Ristorazione'?'Alimentari':fallback;
 }
+
+/* Estratto conto bancario/borsa (es. Trade Republic): colonne DATA TIPO
+   DESCRIZIONE IN ENTRATA IN USCITA SALDO con righe Commercio Buy/Sell
+   trade. Non e uno scontrino: il saldo e solo un controllo, mai un
+   importo articolo, e il dettaglio acquisti non va compilato. */
+function detectBrokerStatement(text){
+  const t=String(text||'');
+  const n=normalized(t);
+  const header=/\bdata\b/.test(n)&&/\btipo\b/.test(n)&&/\bdescrizione\b/.test(n)
+    &&/\bentrata\b/.test(n)&&/\buscita\b/.test(n)&&/\bsaldo\b/.test(n);
+  const trades=(t.match(/\b(?:buy|sell)\s+trade\b/gi)||[]).length;
+  const broker=/trade\s*republic|traderepublic/i.test(t)?'Trade Republic':'';
+  return{isStatement:header||trades>=2||(trades>=1&&!!broker),broker,header,trades};
+}
+function parseBrokerStatement(text,year=new Date().getFullYear()){
+  const det=detectBrokerStatement(text);
+  if(!det.isStatement)return{...det,rows:[]};
+  const months={gen:1,feb:2,mar:3,apr:4,mag:5,giu:6,lug:7,ago:8,set:9,ott:10,nov:11,dic:12};
+  const rows=[];
+  for(const rawLine of String(text||'').replace(/[−–]/g,'-').split(/\r?\n/)){
+    const line=rawLine.replace(/\t+/g,' ').replace(/\s+/g,' ').trim();
+    if(!line||/^(?:data|tipo|descrizione)\b/i.test(line))continue;
+    let date='',rest=line;
+    let dm=line.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b\s*/);
+    if(dm){date=isoDate(dm[1]+'/'+dm[2]+'/'+dm[3],year);rest=line.slice(dm[0].length)}
+    else{dm=line.match(/^(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]*\.?\s+(\d{4})\b\s*/i);
+      if(dm){date=isoDate(dm[1]+'/'+months[dm[2].toLowerCase().slice(0,3)]+'/'+dm[3],year);rest=line.slice(dm[0].length)}}
+    if(!date)continue;
+    const side=/\bbuy\s+trade\b/i.test(rest)?'buy':/\bsell\s+trade\b/i.test(rest)?'sell':'';
+    const amounts=[...rest.matchAll(/-?\d{1,3}(?:\.\d{3})*[.,]\d{2}\b|-?\d+[.,]\d{2}\b/g)]
+      .map(m=>({value:money(m[0]),index:m.index}));
+    if(amounts.length<2)continue;
+    /* Ultime colonne: [entrata, uscita, saldo] oppure [importo, saldo]
+       quando una delle due colonne e vuota. Il saldo resta controllo. */
+    const balance=amounts[amounts.length-1].value;
+    let amount;
+    if(amounts.length>=3){
+      const entrata=Math.abs(amounts[amounts.length-3].value);
+      const uscita=Math.abs(amounts[amounts.length-2].value);
+      amount=side==='buy'?-uscita:side==='sell'?entrata:(entrata?entrata:-uscita);
+    }else{
+      const v=Math.abs(amounts[amounts.length-2].value);
+      amount=side==='buy'?-v:side==='sell'?v:amounts[amounts.length-2].value;
+    }
+    if(!amount)continue;
+    const descEnd=amounts.length>=3?amounts[amounts.length-3].index:amounts[amounts.length-2].index;
+    let description=rest.slice(0,descEnd).trim()
+      .replace(/^(?:commercio|trade|operazione)\s+/i,'').trim();
+    const isin=(description.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)||[])[0]||'';
+    const qtyMatch=description.match(/(?:quantity|quantit[aà]|qty)\s*[:=]?\s*([\d.,]+)/i)
+      ||description.match(/\b([\d.,]+)\s*(?:x|pezzi|titoli)\b/i);
+    const quantity=qtyMatch?money(qtyMatch[1]):null;
+    const title=description
+      .replace(/\b(?:buy|sell)\s+trade\b/i,'')
+      .replace(isin,'')
+      .replace(/(?:quantity|quantit[aà]|qty)\s*[:=]?\s*[\d.,]+/i,'')
+      .replace(/\s+/g,' ').replace(/^[\s,;:\-]+|[\s,;:\-]+$/g,'').trim();
+    rows.push({id:uid(),date,
+      type:side?'Investimento':(amount<0?'Spesa':'Entrata'),
+      tradeSide:side,description:description||title,
+      merchant:det.broker,category:side?'Investimenti':categoryFor(description),
+      security:isin||title,securityName:title,quantity,
+      amount:round(amount),balance:round(balance),ambiguous:false});
+  }
+  return{...det,rows};
+}
 function parseReceipt(text,rules={}){
+  const brokerStatement=detectBrokerStatement(text);
+  if(brokerStatement.isStatement)return{merchant:brokerStatement.broker,date:'',total:0,items:[],isStatement:true,broker:brokerStatement.broker,check:receiptCheck([],0)};
   const allLines=String(text||'').replace(/[−–]/g,'-').split(/\r?\n/)
     .map(s=>s.replace(/\t+/g,' ').replace(/(\d)\s*([.,])\s*(\d{2})\b/g,'$1$2$3').replace(/\s+/g,' ').trim())
     .filter(Boolean);
@@ -253,6 +321,7 @@ function parseReceipt(text,rules={}){
       const n=normalized(l);
       return /[A-Za-zÀ-ÿ]{3}/.test(l)&&l.length<=70
         &&!/-?\d+[.,]\d{2}\b/.test(l)
+        &&!/\b(?:api\.|https?:|www\.)/i.test(l)
         &&!/^(?:documento|scontrino|ricevuta|partita|p\.?\s*iva|codice fiscale|c\.f\.|tel|telefono|fax|descrizione|prezzo|quantita|importo|totale|subtotale|riepilogo|pagamento|punti|saldo|grazie|arrivederci|operatore|cassa|via|viale|piazza|corso|strada|www\.|http|iva\b)/i.test(n)
         &&!/\b(?:documento commerciale|p\.?\s*iva|partita iva|codice fiscale)\b/i.test(n)
         &&!/\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}/.test(l)
@@ -662,7 +731,7 @@ function compareReceiptReadings(texts,rules={}){
   const verified=conflicts.length===0&&quadrature.ok;
   return{status:verified?'verified':'doubt',verified,readings,conflicts,quadrature,chosen};
 }
-function parseStatement(text,year,rules={}){let lines=text.replace(/[−–]/g,'-').split(/\r?\n/).map(l=>l.replace(/^ +| +$/g,'')).filter(l=>l.trim()),out=[],last=null,header=null,ledgerClosed=false;let period=text.match(/\b(?:20\d{2})\b/);year=period?Number(period[0]):year;const dateRE=/^(\d{4}-\d{2}-\d{2}|\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?)\s+/;for(const line of lines){if(!dateRE.test(line)&&/\bsaldo finale(?: in euro)?\b/i.test(line)){last=null;header=null;ledgerClosed=true;continue}let cols=line.split('\t'),labels=cols.map(normalized);if(labels.some(x=>/^data/.test(x))&&labels.some(x=>/^(dare|uscite|addebiti|avere|entrate|accrediti|importo|saldo)/.test(x))&&!dateRE.test(line)){header=labels;ledgerClosed=false;last=null;continue}if(ledgerClosed)continue;let d=line.match(dateRE);if(d){let date=isoDate(d[1],year),body=line.slice(d[0].length).replace(dateRE,''),amounts=[...body.matchAll(/([+\-]?\d{1,7}(?:[.,]\d{3})*[.,]\d{2})(?:\s*(EUR|€|CR|DR|D|A))?(?!\d)/gi)];if(!amounts.length||!date){last=null;continue}let first=amounts[0],description=body.slice(0,first.index).trim();if(/^(saldo|totale|riporto|giacenza)\b/i.test(description)){last=null;continue}let a=first,amount=money(a[1]),signed=/^[+\-]/.test(a[1])||/^(DR|CR|D|A)$/i.test(a[2]||''),ambiguous=!signed||amounts.length>1;if(/^(DR|D)$/i.test(a[2]||''))amount=-Math.abs(amount);if(header&&cols.length===header.length){let di=header.findIndex(h=>/causale|descrizione|operazione/.test(h)&&!/^data/.test(h));if(di>=0)description=cols[di].trim();let candidates=[];cols.forEach((c,i)=>{if(!/^(dare|uscite|addebiti|avere|entrate|accrediti|importo)/.test(header[i]))return;let v=c.match(/^[+\-]?\d[\d.,]*[.,]\d{2}(?:\s*(?:€|EUR|D|A|DR|CR))?$/i);if(v){let val=money(c.replace(/\s*(?:D|A|DR|CR)$/i,''));if(/^(dare|uscite|addebiti)/.test(header[i]))val=-Math.abs(val);else if(/^(avere|entrate|accrediti)/.test(header[i]))val=Math.abs(val);candidates.push({val,clear:!/^importo/.test(header[i])||/^[+-]/.test(c)})}});if(candidates.length===1){amount=candidates[0].val;ambiguous=!candidates[0].clear}}
+function parseStatement(text,year,rules={}){const broker=parseBrokerStatement(text,year);if(broker.rows.length)return broker.rows;let lines=text.replace(/[−–]/g,'-').split(/\r?\n/).map(l=>l.replace(/^ +| +$/g,'')).filter(l=>l.trim()),out=[],last=null,header=null,ledgerClosed=false;let period=text.match(/\b(?:20\d{2})\b/);year=period?Number(period[0]):year;const dateRE=/^(\d{4}-\d{2}-\d{2}|\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?)\s+/;for(const line of lines){if(!dateRE.test(line)&&/\bsaldo finale(?: in euro)?\b/i.test(line)){last=null;header=null;ledgerClosed=true;continue}let cols=line.split('\t'),labels=cols.map(normalized);if(labels.some(x=>/^data/.test(x))&&labels.some(x=>/^(dare|uscite|addebiti|avere|entrate|accrediti|importo|saldo)/.test(x))&&!dateRE.test(line)){header=labels;ledgerClosed=false;last=null;continue}if(ledgerClosed)continue;let d=line.match(dateRE);if(d){let date=isoDate(d[1],year),body=line.slice(d[0].length).replace(dateRE,''),amounts=[...body.matchAll(/([+\-]?\d{1,7}(?:[.,]\d{3})*[.,]\d{2})(?:\s*(EUR|€|CR|DR|D|A))?(?!\d)/gi)];if(!amounts.length||!date){last=null;continue}let first=amounts[0],description=body.slice(0,first.index).trim();if(/^(saldo|totale|riporto|giacenza)\b/i.test(description)){last=null;continue}let a=first,amount=money(a[1]),signed=/^[+\-]/.test(a[1])||/^(DR|CR|D|A)$/i.test(a[2]||''),ambiguous=!signed||amounts.length>1;if(/^(DR|D)$/i.test(a[2]||''))amount=-Math.abs(amount);if(header&&cols.length===header.length){let di=header.findIndex(h=>/causale|descrizione|operazione/.test(h)&&!/^data/.test(h));if(di>=0)description=cols[di].trim();let candidates=[];cols.forEach((c,i)=>{if(!/^(dare|uscite|addebiti|avere|entrate|accrediti|importo)/.test(header[i]))return;let v=c.match(/^[+\-]?\d[\d.,]*[.,]\d{2}(?:\s*(?:€|EUR|D|A|DR|CR))?$/i);if(v){let val=money(c.replace(/\s*(?:D|A|DR|CR)$/i,''));if(/^(dare|uscite|addebiti)/.test(header[i]))val=-Math.abs(val);else if(/^(avere|entrate|accrediti)/.test(header[i]))val=Math.abs(val);candidates.push({val,clear:!/^importo/.test(header[i])||/^[+-]/.test(c)})}});if(candidates.length===1){amount=candidates[0].val;ambiguous=!candidates[0].clear}}
 let transfer=/giroconto|ricarica satispay|addebito.*(?:amex|american express|advanzia|carta you|satispay|paypal)/i.test(description);last={id:uid(),date,description,amount,category:categoryFor(description,rules),type:/compravendita titoli/i.test(description)?'Investimento':transfer?'Giroconto':amount<0?'Spesa':'Entrata',ambiguous};out.push(last)}else if(last&&!/saldo|pagina|totale|data operaz|valuta|dare|avere|intestatario|iban|bic/i.test(line)&&line.length<200&&!/^\d{6}/.test(line)&&!/^estratto conto|^segue a pagina|^finecobank|^pec:|^codice fiscale|^interamente sottoscritto/i.test(line)){last.description+=' '+line;last.category=categoryFor(last.description,rules)}}return out}
 function statementBalances(text){const get=label=>{let r=new RegExp('([+\\-]?\\d[\\d.,]*[.,]\\d{2})\\s+Saldo '+label+' in euro','i'),m=text.match(r);return m?money(m[1]):null};return {opening:get('iniziale'),closing:get('finale')}}
 function resetAccounts(s,names){let next=structuredClone(s),set=new Set(names),links=relatedLinks(s);next.accounts.forEach(a=>{if(set.has(a.name))a.hiddenLinkIds=[...new Set([...(a.hiddenLinkIds||[]),...links.filter(l=>l.targetAccount===a.name).map(l=>l.sourceId)])]});next.accounts.forEach(a=>{if(set.has(a.name))a.opening=0});next.movements=next.movements.filter(m=>!set.has(m.account));let remaining=new Set(next.movements.map(m=>m.transferId).filter(Boolean));next.movements.forEach(m=>{if(m.transferId&&remaining.has(m.transferId)&&!next.movements.some(o=>o.id!==m.id&&o.transferId===m.transferId))delete m.transferId});next.positions=next.positions.filter(p=>!set.has(p.account));return next}
@@ -739,5 +808,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,detectBrokerStatement,parseBrokerStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
