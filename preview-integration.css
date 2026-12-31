@@ -435,8 +435,14 @@ body.tf-preview.theme-night .app-topbar .top-exit {
   border-color: var(--tf-brass) !important;
 }
 
-/* Icona rotante lettura OCR: gira durante la lettura, si ferma a fine lettura (rimossa). */
-#movementFileStatus[aria-busy="true"],#ocrStatus[aria-busy="true"]{display:flex;justify-content:flex-end;padding-right:32%;box-sizing:border-box}
-.ocr-spinner{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:3px solid rgba(14,58,52,.25);border-top-color:#0e3a34;animation:ocr-spin .8s linear infinite;vertical-align:middle}
+/* Icona rotante lettura OCR: di fianco al pulsante Carica estratto CSV,
+   centrata nello spazio vuoto alla sua destra e allineata verticalmente
+   al pulsante, non sotto. Durante la lettura il pannello diventa una riga
+   flessibile e lo stato occupa lo spazio libero rimanente; a fine lettura
+   aria-busy viene rimosso e la rotellina sparisce, lasciando l'esito. */
+#movementReceiptBox:has(>#movementFileStatus[aria-busy="true"]){display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#movementFileStatus[aria-busy="true"]{display:flex;flex:1 1 120px;justify-content:center;align-items:center;min-height:40px;box-sizing:border-box}
+#ocrStatus[aria-busy="true"]{display:flex;justify-content:center;align-items:center;min-height:40px;box-sizing:border-box}
+.ocr-spinner{display:inline-block;flex:none;width:26px;height:26px;border-radius:50%;border:3px solid rgba(14,58,52,.25);border-top-color:#0e3a34;animation:ocr-spin .8s linear infinite;vertical-align:middle}
 @keyframes ocr-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ocr-spinner{animation-duration:2.4s}}
