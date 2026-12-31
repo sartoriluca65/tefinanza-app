@@ -4,7 +4,7 @@
 const categories=['Alimentari','Bollette','Tasse','Multe','Carburante','Assicurazione auto','Abbigliamento','Casa','Salute','Ristorazione','Abbonamenti','Reddito','Interessi','Viaggi','Investimenti','Spese bancarie','Altro'];
 const Accounting=root.TFAccounting||(typeof require==='function'?require('./accounting.js'):null);
 const uid=()=>crypto.randomUUID(),round=Accounting.round;
-function money(s){if(typeof s==='number')return s;let t=String(s).trim().replace(/[€\s]/g,'').replace(/EUR/ig,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');return Number(t)}
+function money(s){if(typeof s==='number')return s;let t=String(s).trim().replace(/[€\s]/g,'').replace(/EUR/ig,'');let comma=t.lastIndexOf(','),dot=t.lastIndexOf('.');if(comma>=0&&dot>=0){if(comma>dot)t=t.replace(/\./g,'').replace(',','.');else t=t.replace(/,/g,'')}else if(comma>=0)t=t.replace(',','.');return Number(t)}
 function isoDate(s,year=new Date().getFullYear()){if(/^\d{4}-\d{2}-\d{2}$/.test(s))return validDate(s)?s:'';let m=String(s).match(/^(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?$/);if(!m)return '';let y=m[3]?Number(m[3]):year;if(y<100)y+=2000;let out=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return validDate(out)?out:''}
 function validDate(s){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s}
 function formatDate(s){if(!validDate(s))return String(s||'');let [y,m,d]=s.split('-').map(Number);return new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(y,m-1,d,12)))}
@@ -48,7 +48,143 @@ function overviewPeriod(rows,asOf,selection='auto'){
 }
 function productFor(name){let n=normalized(name);return [['Latte',/\blatte\b/],['Carta igienica',/carta\s*igien|rotol.*igien/],['Carne',/carne|pollo|manzo|maiale|vitell|suin|tacchino|bovino/],['Pane',/\bpane\b|panini|panino/],['Abbigliamento',/magli|pantalon|mutand|vestit|scarpe|calzin/]].find(x=>x[1].test(n))?.[0]||name.trim()}
 function pdfText(items){let rows=[];for(const item of items.filter(x=>x.str?.trim())){let y=item.transform[5],row=rows.find(r=>Math.abs(r.y-y)<2.5);if(!row){row={y,items:[]};rows.push(row)}row.items.push(item)}let anchors=null;return rows.sort((a,b)=>b.y-a.y).map(r=>{let sorted=r.items.sort((a,b)=>a.transform[4]-b.transform[4]);let labels=sorted.map(t=>normalized(t.str));if(labels.some(x=>/^data/.test(x))&&labels.some(x=>/causale|descrizione|operazione/.test(x))&&labels.filter(x=>/^(dare|avere|uscite|entrate|addebiti|accrediti|saldo|importo)/.test(x)).length>=2){anchors=sorted.map(t=>t.transform[4]);return sorted.map(t=>t.str).join('\t')}if(anchors&&/^\d{1,4}[/.\-]\d{1,2}/.test(sorted[0]?.str||'')){let cells=anchors.map(()=>[]);for(const t of sorted){let x=t.transform[4],index=0;anchors.forEach((pos,i)=>{if(x>=pos-6)index=i});cells[index].push(t.str)}return cells.map(c=>c.join(' ')).join('\t')}let prev=null;return sorted.map(t=>{let gap=prev?t.transform[4]-(prev.transform[4]+(prev.width||0)):0;let sep=prev?(gap>12?'\t':' '):'';prev=t;return sep+t.str}).join('')}).join('\n')}
-function parseReceipt(text,rules={}){const allLines=text.replace(/[\u2212\u2013]/g,'-').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);const cut=allLines.findIndex(l=>/^(?:dettaglio\s+forme\s+di\s+pagamento|coupon\s+riscattati|punti\s+ottenuti|acquisto\s+effettuato\s+in|transazione\s+autorizzata|importo\s+eur)\b/i.test(l));const lines=cut>=0?allLines.slice(0,cut):allLines;let merchant=lines.find(l=>/\blidl\b/i.test(l))||lines.find(l=>/[a-zA-Z]{3}/.test(l)&&!/^\d|documento|scontrino|partita|p\.?iva|riepilogo|descrizione|offerta|subtotale|totale/i.test(l))||'';if(/\blidl\b/i.test(merchant))merchant='Lidl';let date='',total=0,items=[],pendingQty=1;for(const line of lines){let d=line.match(/\b(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})\b/);if(d&&!date)date=isoDate(d[1]);let qm=line.match(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+[.,]\d{2})\s*$/i);if(qm){pendingQty=money(qm[1]);continue}let match=line.match(/(-?\d{1,7}(?:[.,]\d{3})*[.,]\d{2})\s*(?:€|EUR|[A-D]|\d{1,2}%?)?\s*$/i);if(!match)continue;let value=money(match[1]),name=line.slice(0,match.index).trim();const paymentLabel=normalized(name).replace(/[^a-z0-9]+/g,' ').trim();if(/^(?:pagat[oaie]|pagamento|pagamenti|pagto|pagam|pag\s*to|importo\s+pagat[oaie]|totale\s+pagat[oaie]|somma\s+pagat[oaie]|somma\s+incassata|transazione|operazione\s+pos|pos\b|carta(?:\s+(?:di\s+)?(?:credito|debito))?$|bancomat\b|contanti\b|resto\b|sub\s*totale\b|valore\s+sconti\b|totale\s+sconti\b|riepilogo\b|dettaglio\s+pagamenti\b)/i.test(paymentLabel)){if(!total&&value>0&&/^(?:importo|totale|somma)\s+pagat[oaie]\b/.test(paymentLabel))total=value;pendingQty=1;continue}const summaryName=normalized(name).replace(/\s+\d{1,2}\s*%\s*$/,'').trim();if(/^(?:sub\s*totale|subtotale|valore\s+sconti|totale\s+sconti|sconti\s+totali|pagamento\s+elettronico|pagamento\s+(?:con\s+)?(?:carta|bancomat|pos)|importo\s+(?:pagato|eur|euro|totale)|totale\s+(?:documento|complessivo|pagato|euro|eur)|totale|da\s+pagare|resto|contanti|bancomat|carta\s+(?:di\s+)?(?:credito|debito))\b/.test(summaryName)){if(/^(?:importo\s+(?:pagato|eur|euro|totale)|totale|da\s+pagare)\b/.test(summaryName)&&value>0)total=value;pendingQty=1;continue;}if(/^(?:totale(?:\s+(?:euro|eur|documento|da pagare|complessivo|pagato))?|importo(?:\s+(?:totale|pagato|in\s+euro|eur))?|da pagare|pagamento\s+(?:elettronico|effettuato|carta))\s*[:€]?$/i.test(name)){if(!total||/^(?:totale|importo\s+pagato|da pagare)/i.test(name))total=value;continue}if(/^(?:cad\b|prezzo\s+unitario\b|iva|imponib|contanti|bancomat|carta\s+(?:credito|debito)|resto|pagament|subtot|numero|p\.?iva|tel|totale|di cui|importo|pagato|euro|riepilogo|transazione|operazione\s+pos)\b/i.test(name)||!/[A-Za-z]{2}/.test(name))continue;let qty=pendingQty;pendingQty=1;qm=name.match(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i);if(qm){qty=money(qm[1]);name=name.slice(qm[0].length)}name=name.replace(/\s+\d+[.,]\d{2}\s*[x×]?\s*$/,'').trim();if(/^(?:scont(?:o|i)?|promo(?:zione)?|riduzione|buono\s+sconto|coupon|abbuono)\b/i.test(name)&&value>0)value=-value;items.push({id:uid(),name,qty,total:value,category:/carta\s*igien|detersiv|sapone/i.test(name)?'Casa':categoryFor(name,rules)})}return{merchant,date,total,items,check:receiptCheck(items,total||undefined)}}
+/* Dettaglio acquisti: totale riga = quantita x prezzo unitario - sconto/reso.
+   Lo sconto e presente solo se letto o inserito: assente = null (campo
+   vuoto), mai uno zero inventato. Il dettaglio non cambia mai da solo
+   importo del movimento o saldo: deve quadrare con il documento. */
+function detailDiscountValue(value){return value===null||value===undefined||value===''||Number(value)===0?null:round(Math.abs(Number(value)))}
+function detailItemTotal(item={}){let qty=Number(item.qty),unit=Number(item.unitPrice),discount=detailDiscountValue(item.discount)||0;if(!Number.isFinite(qty)||!Number.isFinite(unit)||!Number.isFinite(discount))return NaN;return round(qty*unit-discount)}
+function detailUnitPrice(item={}){let qty=Number(item.qty),total=Number(item.total),discount=detailDiscountValue(item.discount)||0;if(!(qty>0)||!Number.isFinite(total)||!Number.isFinite(discount))return NaN;return Math.round((total+discount)/qty*1e6)/1e6}
+function normalizeDetailItem(item={}){let qty=Number(item.qty)>0?Number(item.qty):1,discount=detailDiscountValue(item.discount),hasTotal=item.total!==null&&item.total!==undefined&&item.total!==''&&Number.isFinite(Number(item.total)),total=hasTotal?round(Number(item.total)):detailItemTotal({qty,unitPrice:item.unitPrice,discount}),hasUnit=item.unitPrice!==null&&item.unitPrice!==undefined&&item.unitPrice!==''&&Number.isFinite(Number(item.unitPrice)),unitPrice=hasUnit?Math.round(Number(item.unitPrice)*1e6)/1e6:detailUnitPrice({qty,total,discount});return{...item,qty,unitPrice,discount,total}}
+function parseReceipt(text,rules={}){
+  const allLines=String(text||'').replace(/[−–]/g,'-').split(/\r?\n/)
+    .map(s=>s.replace(/\t+/g,' ').replace(/(\d)\s*([.,])\s*(\d{2})\b/g,'$1$2$3').replace(/\s+/g,' ').trim())
+    .filter(Boolean);
+  const cut=allLines.findIndex(l=>/^(?:dettaglio\s+forme\s+di\s+pagamento|coupon\s+riscattati|punti\s+ottenuti|acquisto\s+effettuato\s+in|transazione\s+autorizzata|importo\s+eur)\b/i.test(l));
+  const lines=cut>=0?allLines.slice(0,cut):allLines;
+  let merchant=lines.find(l=>/\b(?:lidl|tosano)\b/i.test(l))||lines.find(l=>/[a-zA-Z]{3}/.test(l)&&!/^\d|documento|scontrino|partita|p\.?iva|riepilogo|descrizione|offerta|subtotale|totale/i.test(l))||'';
+  if(/\blidl\b/i.test(merchant))merchant='Lidl';else if(/\btosano\b/i.test(merchant))merchant='Tosano';
+  let date='',total=0;const items=[];
+  let pendingQty=null,pendingUnit=null,pendingName='';
+  const clearPending=()=>{pendingQty=null;pendingUnit=null;pendingName=''};
+  const categoryOf=name=>/carta\s*igien|detersiv|sapone/i.test(name)?'Casa':categoryFor(name,rules);
+  const pushItem=(name,qty,totalValue,unitPrice,discount=null)=>{
+    const item=normalizeDetailItem({id:uid(),name:String(name).trim(),qty:qty||1,total:totalValue,unitPrice:unitPrice===undefined?null:unitPrice,discount,category:categoryOf(name)});
+    items.push(item);return item;
+  };
+  /* Sconto/reso: associato all'articolo nominato se la riga lo nomina,
+     altrimenti all'articolo immediatamente precedente (sconto articolo).
+     Sconto negozio/buono e reso con descrizione propria restano righe
+     separate con prezzo unitario 0 e sconto da sottrarre, cosi il totale
+     riga resta quantita x prezzo unitario - sconto/reso. */
+  const genericDiscountWords=new Set('sconto sconti scontoarticolo articolo negozio promo promozione riduzione abbuono buono coupon reso rimborso restituzione di del della dei delle per lidl tosano fedelta carta totale'.split(' '));
+  const attachDiscount=(amount,rawName)=>{
+    amount=round(Math.abs(amount));if(!(amount>0))return;
+    const n=normalized(rawName);
+    /* "Sconto totale" che ripete la somma degli sconti gia associati e un
+       riepilogo, non un secondo sconto da sottrarre. */
+    if(/^sconto totale\b/.test(n)&&Math.abs(items.reduce((s,i)=>s+(i.discount||0),0)-amount)<=0.01&&items.some(i=>i.discount))return;
+    const tokens=n.split(' ').filter(w=>w.length>=3&&!genericDiscountWords.has(w));
+    let target=null;
+    if(tokens.length)target=[...items].reverse().find(i=>tokens.some(w=>normalized(i.name).includes(w)));
+    const isShop=/\b(?:negozio|lidl|tosano|fedelta|coupon|buono)\b/.test(n)&&!/articolo/.test(n);
+    const isReturn=/^(?:reso|rimborso|restituzione)\b/.test(n);
+    if(!target&&!isShop&&!(isReturn&&tokens.length))target=items[items.length-1]||null;
+    if(target){target.discount=round((target.discount||0)+amount);target.total=round(target.total-amount);return}
+    pushItem(rawName,1,-amount,0,amount);
+  };
+  const moneyRe='-?\\d{1,7}(?:[.,]\\d{3})*[.,]\\d{2}';
+  const qtyUnitRe=new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*(?:kg|g|l|ml|pz|pezzi)?\\s*[x×*]\\s*(?:€|EUR)?\\s*('+moneyRe+')\\s*(?:€|EUR)?(?:\\s*=\\s*(?:€|EUR)?\\s*('+moneyRe+')\\s*(?:€|EUR)?)?$','i');
+  for(const line of lines){
+    let d=line.match(/\b(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4})\b/);
+    if(d&&!date)date=isoDate(d[1]);
+    const nLine=normalized(line);
+    /* Punti, fedelta e simili non sono articoli ne sconti in euro. */
+    if(/^(?:punti|saldo punti|punti ottenuti|punti accumulati|carta fedelta|fedelta)\b/.test(nLine)){continue}
+    /* Riga "quantita x prezzo singolo" da sola: articolo nella riga
+       precedente (nome senza prezzo) o in quella successiva. Il prezzo
+       singolo non viene piu scartato. */
+    let qm=line.match(qtyUnitRe);
+    if(qm){
+      const qty=money(qm[1]),unit=money(qm[2]),lineTotal=qm[3]!==undefined?money(qm[3]):round(qty*unit);
+      if(pendingName){pushItem(pendingName,qty,lineTotal,unit);clearPending()}
+      else{pendingQty=qty;pendingUnit=unit}
+      continue;
+    }
+    /* Prezzo da solo: articolo nella riga precedente. */
+    let only=line.match(new RegExp('^(?:€|EUR)?\\s*\\(?('+moneyRe+')\\)?\\s*(?:€|EUR|[A-D])?$','i'));
+    if(only){
+      if(pendingName){
+        const value=money(only[1]),qty=pendingQty||1;
+        pushItem(pendingName,qty,value,pendingUnit===null?null:pendingUnit);
+        clearPending();
+      }
+      continue;
+    }
+    let match=line.match(new RegExp('(?:€|EUR)?\\s*\\(?('+moneyRe+')\\)?\\s*(?:€|EUR|[A-D]|\\d{1,2}%?)?\\s*$','i'));
+    if(!match){
+      /* Nome articolo senza prezzo: tenuto per la riga prezzo/quantita
+         successiva, scartato se segue una normale riga articolo. */
+      if(/[A-Za-zÀ-ÿ]{2}/.test(line)&&line.length<=90&&!/\b(?:lidl|tosano)\b/i.test(line)&&!/^(?:documento|scontrino|ricevuta|partita|p\.?iva|iva|tel|telefono|descrizione|prezzo|quantita|importo|totale|subtotale|riepilogo|pagamento|punti|saldo|grazie|arrivederci|operatore|cassa|via|viale|piazza|corso|www\.|http)/i.test(nLine)&&!/^\d{5,}/.test(line))pendingName=line.replace(/[:\-]+$/,'').trim();
+      continue;
+    }
+    let value=money(match[1]);if(/\(\s*-?\d/.test(line.slice(match.index))&&value>0)value=-value;
+    let name=line.slice(0,match.index).replace(/(?:€|EUR)\s*$/i,'').trim();
+    const paymentLabel=normalized(name).replace(/[^a-z0-9]+/g,' ').trim();
+    if(/^(?:pagat[oaie]|pagamento|pagamenti|pagto|pagam|pag\s*to|importo\s+pagat[oaie]|totale\s+pagat[oaie]|somma\s+pagat[oaie]|somma\s+incassata|transazione|operazione\s+pos|pos\b|carta(?:\s+(?:di\s+)?(?:credito|debito))?$|bancomat\b|contanti\b|resto\b|sub\s*totale\b|valore\s+sconti\b|totale\s+sconti\b|riepilogo\b|dettaglio\s+pagamenti\b|buono\s+pasto\b|ticket\b|punti\b|saldo\s+punti\b)/i.test(paymentLabel)){
+      if(!total&&value>0&&/^(?:importo|totale|somma)\s+pagat[oaie]\b/.test(paymentLabel))total=value;
+      clearPending();continue;
+    }
+    /* Prezzo attuale / totale articolo: conferma del netto dell'articolo
+       precedente o prezzo dell'articolo nominato nella riga prima. Non e
+       il totale dello scontrino. */
+    if(/^(?:prezzo\s+attuale|totale\s+articolo|totale\s+riga|importo\s+articolo)\b/i.test(paymentLabel)){
+      if(pendingName){pushItem(pendingName,pendingQty||1,value,pendingUnit);clearPending()}
+      else if(items.length&&Math.abs(items[items.length-1].total-value)>0.01&&pendingQty===null){
+        /* Netto diverso dall'ultima riga: potrebbe essere il prezzo
+           attuale gia scontato; senza articolo nominato non si inventa
+           una riga e non si tocca la quadratura. */
+      }
+      continue;
+    }
+    const summaryName=normalized(name).replace(/\s+\d{1,2}\s*%\s*$/,'').trim();
+    if(/^(?:sub\s*totale|subtotale|valore\s+sconti|totale\s+sconti|sconti\s+totali|pagamento\s+elettronico|pagamento\s+(?:con\s+)?(?:carta|bancomat|pos)|importo\s+(?:pagato|eur|euro|totale)|totale\s+(?:documento|complessivo|pagato|euro|eur)|totale|da\s+pagare|resto|contanti|bancomat|carta\s+(?:di\s+)?(?:credito|debito))\b/.test(summaryName)){
+      if(/^(?:importo\s+(?:pagato|eur|euro|totale)|totale|da\s+pagare)\b/.test(summaryName)&&value>0)total=value;
+      clearPending();continue;
+    }
+    if(/^(?:totale(?:\s+(?:euro|eur|documento|da pagare|complessivo|pagato))?|importo(?:\s+(?:totale|pagato|in\s+euro|eur))?|da pagare|pagamento\s+(?:elettronico|effettuato|carta))\s*[:€]?$/i.test(name)){
+      if(!total||/^(?:totale|importo\s+pagato|da pagare)/i.test(name))total=value;
+      clearPending();continue;
+    }
+    if(/^(?:cad\b|prezzo\s+unitario\b|iva|imponib|contanti|bancomat|carta\s+(?:credito|debito)|resto|pagament|subtot|numero|p\.?iva|tel|totale|di cui|importo|pagato|euro|riepilogo|transazione|operazione\s+pos|punti)\b/i.test(name)||!/[A-Za-zÀ-ÿ]{2}/.test(name))continue;
+    /* Sconto/reso in riga propria, con importo positivo o negativo. */
+    if(/^(?:scont(?:o|i)?|promo(?:zione)?|riduzione|buono\s+sconto|coupon|abbuono|reso|rimborso|restituzione)\b/i.test(name)){
+      attachDiscount(value,name);clearPending();continue;
+    }
+    /* Quantita x prezzo singolo dentro la riga articolo, nelle forme:
+       "OLIO 2 x 5,00 10,00", "2 x 5,00 OLIO 10,00", "OLIO 2 x 5,00"
+       (senza totale separato: totale = quantita x prezzo singolo),
+       "2 x OLIO 10,00" (totale in fondo, prezzo singolo derivato). */
+    let qty=pendingQty,unit=pendingUnit,totalValue=value;
+    let inner=name.match(new RegExp('^(.*?)\\s+(\\d+(?:[.,]\\d+)?)\\s*(?:kg|g|l|ml|pz|pezzi)?\\s*[x×*]\\s*(?:€|EUR)?\\s*('+moneyRe+')\\s*(?:€|EUR)?$','i'));
+    let leading=name.match(new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*(?:kg|g|l|ml|pz|pezzi)?\\s*[x×*]\\s*(?:€|EUR)?\\s*('+moneyRe+')\\s*(?:€|EUR)?\\s+(.+)$','i'));
+    let qtyOnly=name.match(/^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(.+)$/i);
+    let trailingQty=name.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*[x×*]\s*$/i);
+    if(inner&&inner[1].trim()){name=inner[1].trim();qty=money(inner[2]);unit=money(inner[3])}
+    else if(leading){qty=money(leading[1]);unit=money(leading[2]);name=leading[3].trim()}
+    else if(trailingQty&&/[A-Za-zÀ-ÿ]{2}/.test(trailingQty[1])){
+      /* "OLIO 2 x 5,00": l'importo in fondo e il prezzo singolo. */
+      name=trailingQty[1].trim();qty=money(trailingQty[2]);unit=value;totalValue=round(qty*unit);
+    }
+    else if(qtyOnly){qty=money(qtyOnly[1]);name=qtyOnly[2].trim()}
+    name=name.replace(/\s+\d+[.,]\d{2}\s*[x×*]?\s*$/,'').trim();
+    if(!name&&pendingName)name=pendingName;
+    if(!/[A-Za-zÀ-ÿ]{2}/.test(name)){clearPending();continue}
+    pushItem(name,qty||1,totalValue,unit===null||unit===undefined?null:unit);
+    clearPending();
+  }
+  return{merchant,date,total,items,check:receiptCheck(items,total||undefined)};
+}
 function receiptDocumentNumber(text){let m=String(text||'').match(/(?:documento|scontrino|ricevuta|fattura|doc\.?)\s*(?:n\.?|nr\.?|numero|#)?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\/-]{2,})/i);return m?m[1].toUpperCase():''}
 /* Doppia lettura OCR: confronta i campi chiave estratti da due (o tre)
    letture indipendenti dello stesso documento. Non sostituisce il parser:
@@ -61,14 +197,15 @@ function compareReceiptReadings(texts,rules={}){
   const readings=(texts||[]).filter(t=>String(t||'').trim()).map(t=>{let r=parseReceipt(t,rules);return{...r,documentNumber:receiptDocumentNumber(t)}});
   if(readings.length<2)return{status:'doubt',verified:false,readings,conflicts:[{field:'readings',label:'Letture disponibili',values:[String(readings.length)]}],quadrature:null,chosen:readings[0]||null};
   const cents=v=>Math.round((Number(v)||0)*100);
-  const itemKey=i=>[normalized(i.name),Number(i.qty)||1,cents(i.total)].join('|');
+  const itemKey=i=>[normalized(i.name),Number(i.qty)||1,Math.round((Number(i.unitPrice)||0)*10000),i.discount===null||i.discount===undefined?'':cents(i.discount),cents(i.total)].join('|');
+  const discountEntries=r=>r.items.flatMap(i=>i.discount?[{name:i.name,amount:-i.discount}]:i.total<0?[{name:i.name,amount:i.total}]:[]);
   const fields=[
     {field:'date',label:'Data',key:r=>r.date||'',show:r=>r.date||'(non letta)'},
     {field:'merchant',label:'Negozio',key:r=>normalized(r.merchant||''),show:r=>r.merchant||'(non letto)'},
     {field:'total',label:'Totale',key:r=>String(cents(r.total)),show:r=>r.total?r.total.toFixed(2).replace('.',',')+' €':'(non letto)'},
     {field:'documentNumber',label:'Numero documento',key:r=>r.documentNumber||'',show:r=>r.documentNumber||'(non letto)'},
-    {field:'items',label:'Righe articolo e prezzo',key:r=>r.items.map(itemKey).join(';'),show:r=>r.items.length?r.items.map(i=>i.name+' '+(Number(i.total)||0).toFixed(2).replace('.',',')).join(' · '):'(nessuna riga)'},
-    {field:'discounts',label:'Sconti e resi',key:r=>r.items.filter(i=>i.total<0).map(itemKey).join(';'),show:r=>{let d=r.items.filter(i=>i.total<0);return d.length?d.map(i=>i.name+' '+(Number(i.total)||0).toFixed(2).replace('.',',')).join(' · '):'(nessuno)'}}
+    {field:'items',label:'Righe articolo, quantita e prezzo unitario',key:r=>r.items.map(itemKey).join(';'),show:r=>r.items.length?r.items.map(i=>i.name+' '+(Number(i.qty)||1)+' x '+(Number(i.unitPrice)||0).toFixed(2).replace('.',',')+(i.discount?' - sconto/reso '+Number(i.discount).toFixed(2).replace('.',','):'')+' = '+(Number(i.total)||0).toFixed(2).replace('.',',')).join(' · '):'(nessuna riga)'},
+    {field:'discounts',label:'Sconti e resi',key:r=>discountEntries(r).map(i=>[normalized(i.name),cents(i.amount)].join('|')).join(';'),show:r=>{let d=discountEntries(r);return d.length?d.map(i=>i.name+' '+i.amount.toFixed(2).replace('.',',')).join(' · '):'(nessuno)'}}
   ];
   const conflicts=[],chosen={...readings[0]};
   for(const f of fields){
@@ -97,7 +234,7 @@ const quoteFields=['price','asOf','priceSource','quoteProvider','quoteUpdatedAt'
 function executionReference(position,m,repair=false){const previous=Object.fromEntries(quoteFields.filter(k=>position[k]!==undefined).map(k=>[k,position[k]]));position.price=Number(m.securityUnitPrice);position.asOf=m.date;position.priceSource='execution';position.executionPriceFor=m.id;for(const k of ['quoteProvider','quoteUpdatedAt','lastQuoteError'])delete position[k];if(repair)position.valuationRepair={reason:'reopened-position-inherited-quote',tradeId:m.id,previous};return position}
 function repairReopenedValuations(s){for(const p of s.positions||[]){if(!(p.qty>0))continue;const candidates=(s.movements||[]).filter(m=>m.positionApplied&&m.tradeSide==='buy'&&m.positionAccount===p.account&&normalized(m.positionSymbol||m.positionBefore?.symbol)===normalized(p.symbol)&&m.positionBefore&&Number(m.positionBefore.qty)===0&&Number.isFinite(Number(m.securityUnitPrice))&&Number(m.securityUnitPrice)>=0).sort((a,b)=>String(a.positionAppliedAt||a.date).localeCompare(String(b.positionAppliedAt||b.date)));const latest=candidates.at(-1);if(!latest||p.executionPriceFor===latest.id)continue;const before=latest.positionBefore;if(quoteFields.every(k=>p[k]===before[k])&&Number(p.price)!==Number(latest.securityUnitPrice))executionReference(p,latest,true)}return s}
 function migrate(old){let s=old&&typeof old==='object'?structuredClone(old):{};s.version=3;s.budget=Number.isFinite(s.budget)&&s.budget>0?s.budget:2500;s.movements=Array.isArray(s.movements)?s.movements:[];s.accounts=Array.isArray(s.accounts)?s.accounts:[['Fineco CC',0,'Fineco','Conto corrente'],['Fineco Titoli',0,'Fineco','Titoli'],['Trade Republic',0,'Trade Republic','Titoli'],['Amex Blu',0,'American Express','Carta'],['Advanzia',0,'Advanzia','Carta'],['Satispay',0,'Satispay','Wallet'],['PayPal',0,'PayPal','Wallet']].map(([name,opening,bank,kind])=>({id:uid(),name,opening,bank,kind}));let accountIds=new Set;s.accounts.forEach(a=>{if(typeof a.id!=='string'||!a.id||accountIds.has(a.id))a.id=uid();accountIds.add(a.id);if(typeof a.bank!=='string')a.bank=''});s.documents=Array.isArray(s.documents)?s.documents:[];s.positions=Array.isArray(s.positions)?s.positions:[];s.rules=s.rules&&typeof s.rules==='object'?s.rules:{};s.customCategories=Array.isArray(s.customCategories)?[...new Set(s.customCategories.map(cleanCategoryName).filter(c=>c&&!categories.includes(c)))]:[];s.categoryBudgets=Object.fromEntries(Object.entries(s.categoryBudgets&&typeof s.categoryBudgets==='object'?s.categoryBudgets:{}).map(([k,v])=>[cleanCategoryName(k),Number(v)]).filter(([k,v])=>k&&Number.isFinite(v)&&v>0));s.movements.forEach(m=>{if(m.category==='Supermercati')m.category='Alimentari';if(m.category==='Casa e utenze')m.category='Bollette';if(m.category==='Auto e carburante')m.category='Carburante';if(m.category==='Ristoranti')m.category='Ristorazione';m.items=m.items||[];m.merchant=m.merchant||'';m.security=m.security||''});return repairReopenedValuations(s)}
-function validate(s){if(!s||!Array.isArray(s.accounts)||!Array.isArray(s.movements)||!Array.isArray(s.documents)||!Array.isArray(s.positions)||!Number.isFinite(s.budget)||s.budget<=0)throw Error('Struttura della copia non valida');if(s.customCategories!==undefined&&(!Array.isArray(s.customCategories)||s.customCategories.some(c=>typeof c!=='string'||!c.trim())))throw Error('Categorie personalizzate non valide');if(s.categoryBudgets!==undefined&&(!s.categoryBudgets||typeof s.categoryBudgets!=='object'||Object.values(s.categoryBudgets).some(v=>!Number.isFinite(v)||v<=0)))throw Error('Budget per categoria non validi');let names=new Set,ids=new Set;for(const a of s.accounts){if(typeof a.name!=='string'||!a.name.trim()||names.has(a.name)||typeof a.bank!=='string'||!Number.isFinite(a.opening)||!['Conto corrente','Carta','Wallet','Titoli','Cripto','Altro','Passività'].includes(a.kind))throw Error('Conti non validi');names.add(a.name)}for(const m of s.movements){if(typeof m.id!=='string'||ids.has(m.id)||!validDate(m.date)||!names.has(m.account)||typeof m.description!=='string'||!Number.isFinite(m.amount)||!['Spesa','Entrata','Giroconto','Investimento'].includes(m.type)||typeof m.category!=='string'||(m.type==='Spesa'&&m.amount>0)||(m.type==='Entrata'&&m.amount<0)||m.settlementDate!==undefined&&m.settlementDate!==''&&!validDate(m.settlementDate))throw Error('Movimenti non validi');ids.add(m.id);if(m.items?.length&&Accounting.exactSum(m.items.map(i=>i.total).concat(m.amount))!==0)throw Error('Articoli non coerenti con il movimento');for(const i of m.items||[])if(typeof i.name!=='string'||typeof i.category!=='string'||!Number.isFinite(i.total)||!Number.isFinite(i.qty)||i.qty<=0)throw Error('Articoli non validi')}for(const p of s.positions)if(!names.has(p.account)||!p.symbol||![p.qty,p.cost,p.price].every(Number.isFinite)||p.qty<0||p.cost<0||p.price<0)throw Error('Posizioni non valide');for(const d of s.documents)if(!d.id||typeof d.name!=='string'||typeof d.text!=='string')throw Error('Documento non valido');Accounting.validate(s);return true}
+function validate(s){if(!s||!Array.isArray(s.accounts)||!Array.isArray(s.movements)||!Array.isArray(s.documents)||!Array.isArray(s.positions)||!Number.isFinite(s.budget)||s.budget<=0)throw Error('Struttura della copia non valida');if(s.customCategories!==undefined&&(!Array.isArray(s.customCategories)||s.customCategories.some(c=>typeof c!=='string'||!c.trim())))throw Error('Categorie personalizzate non valide');if(s.categoryBudgets!==undefined&&(!s.categoryBudgets||typeof s.categoryBudgets!=='object'||Object.values(s.categoryBudgets).some(v=>!Number.isFinite(v)||v<=0)))throw Error('Budget per categoria non validi');let names=new Set,ids=new Set;for(const a of s.accounts){if(typeof a.name!=='string'||!a.name.trim()||names.has(a.name)||typeof a.bank!=='string'||!Number.isFinite(a.opening)||!['Conto corrente','Carta','Wallet','Titoli','Cripto','Altro','Passività'].includes(a.kind))throw Error('Conti non validi');names.add(a.name)}for(const m of s.movements){if(typeof m.id!=='string'||ids.has(m.id)||!validDate(m.date)||!names.has(m.account)||typeof m.description!=='string'||!Number.isFinite(m.amount)||!['Spesa','Entrata','Giroconto','Investimento'].includes(m.type)||typeof m.category!=='string'||(m.type==='Spesa'&&m.amount>0)||(m.type==='Entrata'&&m.amount<0)||m.settlementDate!==undefined&&m.settlementDate!==''&&!validDate(m.settlementDate))throw Error('Movimenti non validi');ids.add(m.id);if(m.items?.length&&Accounting.exactSum(m.items.map(i=>i.total).concat(m.amount))!==0)throw Error('Articoli non coerenti con il movimento');for(const i of m.items||[])if(typeof i.name!=='string'||typeof i.category!=='string'||!Number.isFinite(i.total)||!Number.isFinite(i.qty)||i.qty<=0||(i.unitPrice!==undefined&&i.unitPrice!==null&&!Number.isFinite(i.unitPrice))||(i.discount!==undefined&&i.discount!==null&&(!Number.isFinite(i.discount)||i.discount<0)))throw Error('Articoli non validi')}for(const p of s.positions)if(!names.has(p.account)||!p.symbol||![p.qty,p.cost,p.price].every(Number.isFinite)||p.qty<0||p.cost<0||p.price<0)throw Error('Posizioni non valide');for(const d of s.documents)if(!d.id||typeof d.name!=='string'||typeof d.text!=='string')throw Error('Documento non valido');Accounting.validate(s);return true}
 // One stored transaction, also visible in its related account. No duplicate cash entry.
 function relatedLinks(s){
   const accounts=s.accounts,byName=new Map(accounts.map(a=>[a.name,a])),byAccount=new Map();
@@ -162,5 +299,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

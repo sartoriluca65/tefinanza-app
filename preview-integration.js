@@ -64,14 +64,19 @@
   }
 
   /* --- Dettaglio acquisti a righe, sconti e resi ------------------------ */
-  // Ogni riga: {name, category, qty, unit, fullPrice, discount}
-  // discount positivo = sconto/reso da sottrarre. Netto = pieno - sconto.
+  // Ogni riga: {name, category, qty, unitPrice, discount, total}
+  // discount positivo = sconto/reso da sottrarre, assente/null = nessuno.
+  // Totale riga = quantita x prezzo unitario - sconto/reso.
+  // Compatibilita: righe legacy con fullPrice (prezzo pieno di riga).
   function detailLineNet(line) {
-    return (cents(line.fullPrice) - cents(line.discount)) / 100;
+    if (line.unitPrice !== null && line.unitPrice !== undefined && line.unitPrice !== '')
+      return Math.round(((Number(line.qty) || 1) * Number(line.unitPrice)
+        - Math.abs(Number(line.discount) || 0)) * 100) / 100;
+    return (cents(line.fullPrice) - cents(Math.abs(Number(line.discount) || 0))) / 100;
   }
   function validatePurchaseDetail(total, lines) {
     const sumCents = (lines || []).reduce(
-      (acc, l) => acc + cents(l.fullPrice) - cents(l.discount), 0);
+      (acc, l) => acc + cents(detailLineNet(l)), 0);
     const diffCents = cents(total) - sumCents;
     return {
       ok: diffCents === 0,

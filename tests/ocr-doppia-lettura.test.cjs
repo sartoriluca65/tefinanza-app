@@ -28,8 +28,14 @@ test('letture concordi e quadratura corretta: dati verificati', () => {
   assert.strictEqual(v.quadrature.difference, 0);
   assert.strictEqual(v.chosen.total, 2.5);
   assert.strictEqual(v.chosen.documentNumber, '1234');
-  // Sconto e reso sottratti: 1,50 + 2,00 - 0,50 - 0,50 = 2,50
-  assert.strictEqual(v.chosen.items.filter(i => i.total < 0).length, 2);
+  // Sconto articolo associato al pane e reso bottiglie sottratti:
+  // 1,50 + (2,00 - 0,50) - 0,50 = 2,50, quadratura al centesimo.
+  const pane = v.chosen.items.find(i => i.name === 'PANE');
+  assert.strictEqual(pane.unitPrice, 2);
+  assert.strictEqual(pane.discount, 0.5);
+  assert.strictEqual(pane.total, 1.5);
+  assert.strictEqual(v.chosen.items.filter(i => i.total < 0).length, 1);
+  assert.strictEqual(v.chosen.items[0].discount, null);
 });
 
 test('totale discorde tra le due letture: dubbio con entrambi i valori', () => {
