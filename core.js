@@ -123,7 +123,7 @@ function ocrContentBox(luminance,width,height,options={}){
    Verdura), Casa per pulizia/igiene, Altro solo per non alimentari
    come sacchetto e shoppers. */
 const receiptBrands=new Set(('stuffer barilla dececco rummo garofalo divella voiello granarolo parmalat milbona combino alesto marlene melinda valfrutta rio callipo star knorr maggi heinz mutti cirio buitoni cameo findus orogel bonduelle aia wuber beretta negromi rigamonti levoni fiorucci montorsi ambrosoli rigoni zuegg hero pfanner santal yoga dole chiquita levissima ferrarelle uliveto rocchetta guizza sangemini lilia ferrero kinder plasmon mellin hipp pampers huggies dash dixan ace vanish finish pril svelto nelsen napisan lysoform colgate nivea garnier dove palmolive galbani philadelphia danone yomo activia mulino bianco panestelle pompad rodolfi stuffer heinz caputo potere prealpi de cecco philadelphia kellogg pavesi copes raffo andreas keller kuoko morato sottilette brazzale insalata eldorada anica').split(' '));
-const receiptAbbreviations={crois:'croissant',croiss:'croissant',albic:'albicocca',mozz:'mozzarella',parm:'parmigiano',prosciut:'prosciutto',mortad:'mortadella',pomod:'pomodoro',peper:'peperoni',bib:'bibita',bev:'bevanda',deters:'detersivo',igien:'igienica',surgel:'surgelato',integr:'integrale',biolog:'biologico',extraverg:'extravergine',evo:'extravergine',pass:'passata',form:'formaggio',sal:'salame',bres:'bresaola',panc:'pancetta',salsicc:'salsiccia',hamb:'hamburger',polp:'polpette',cotol:'cotoletta',merl:'merluzzo',salm:'salmone',gamb:'gamberi',spin:'spinaci',zucch:'zucchine',melanz:'melanzane',carot:'carote',cipol:'cipolle',pat:'patate',insal:'insalata',frag:'fragole',ban:'banane',aran:'arance',lim:'limoni',yog:'yogurt',bisc:'biscotti',crack:'crackers',griss:'grissini',focacc:'focaccia',piad:'piadina',tortell:'tortellini',rav:'ravioli',gnoc:'gnocchi',spagh:'spaghetti',tagliat:'tagliatelle',fettucc:'fettuccine',lasagn:'lasagne',ton:'tonno',acc:'acciughe',sard:'sardine',caf:'caffe',ciocc:'cioccolato',marmell:'marmellata',crem:'crema',pas:'pasta',inf:'infuso',zenz:'zenzero',lihone:'limone',blihone:'limone',ret:'',aff:'affettato',gastronom:'gastronomia',spuntin:'spuntinelle'};
+const receiptAbbreviations={crois:'croissant',croiss:'croissant',albic:'albicocca',mozz:'mozzarella',parm:'parmigiano',prosciut:'prosciutto',mortad:'mortadella',pomod:'pomodoro',peper:'peperoni',bib:'bibita',bev:'bevanda',deters:'detersivo',igien:'igienica',surgel:'surgelato',integr:'integrale',biolog:'biologico',extraverg:'extravergine',evo:'extravergine',pass:'passata',form:'formaggio',sal:'salame',bres:'bresaola',panc:'pancetta',salsicc:'salsiccia',hamb:'hamburger',polp:'polpette',cotol:'cotoletta',merl:'merluzzo',salm:'salmone',gamb:'gamberi',spin:'spinaci',zucch:'zucchine',melanz:'melanzane',carot:'carote',cipol:'cipolle',pat:'patate',insal:'insalata',frag:'fragole',ban:'banane',aran:'arance',lim:'limoni',yog:'yogurt',bisc:'biscotti',crack:'crackers',griss:'grissini',focacc:'focaccia',piad:'piadina',tortell:'tortellini',rav:'ravioli',gnoc:'gnocchi',spagh:'spaghetti',tagliat:'tagliatelle',fettucc:'fettuccine',lasagn:'lasagne',ton:'tonno',acc:'acciughe',sard:'sardine',caf:'caffe',ciocc:'cioccolato',marmell:'marmellata',crem:'crema',pas:'pasta',inf:'infuso',zenz:'zenzero',lihone:'limone',blihone:'limone',ret:'',aff:'affettato',gastronom:'gastronomia',spuntin:'spuntinelle',lemonsoda:'lemon soda',mojitosoda:'mojito soda',bisc:'biscotti',prosc:'prosciutto',tov:'tovaglioli',scan:'',fr:'frutti',mez:'mezze',dita:'dite',rigati:'rigate',gocc:'gocce',liet:'liete',ex:'',dry:'',affett:'affettato',champ:'champignon',norv:'norvegese',pole:'',sta:'',genov:'genovese',crodino:'crodino'};
 const receiptFormatWords=new Set(('gr g kg mg lt l cl ml dl pz pezzi conf confezione pacco pacchetto vaschetta vasetto barattolo bottiglia lattina sleek brick tetrapak cartone scatola bustina busta sacco rotoli rotolo fogli pezzo formato maxi mini family risparmio convenienza offerta promo shoppers shopper bio biologico biologica premium selezione speciale tradizionale classico classica originale uht ps parzialmente scremato intero intera angus bovino bovina suino suina vitello manzo').split(' '));
 function simplifyReceiptName(rawName){
   let corrected=correctReceiptName(String(rawName||'').trim());
@@ -139,6 +139,7 @@ function simplifyReceiptName(rawName){
     phrase(/\bcroissant\b/,'croissant')||
     phrase(/\blemon soda\b|\bsoda lemon\b/,'lemon soda')||
     phrase(/\bzenzero\b|\bzenzer\w*\b/,'infuso zenzero e limone')||
+    phrase(/\binfuso\b.*\bbosco\b/,'infuso ai frutti di bosco')||
     phrase(/\binfuso\b.*\blimone\b/,'infuso al limone')||
     phrase(/\binfuso\b/,'infuso')||
     phrase(/\bpasta sfoglia\b|\bsfoglia\b.*\bpasta\b/,'pasta sfoglia')||
@@ -159,6 +160,7 @@ function simplifyReceiptName(rawName){
     phrase(/\bacqua\b.*\bfrizzante\b|\bacqua\b.*\bgassata\b/,'acqua frizzante')||
     phrase(/\bacqua\b.*\bnaturale\b/,'acqua naturale')||
     phrase(/\bacqua\b/,'acqua')||
+    phrase(/\bpizza\b/,'pizza')||
     phrase(/\bpomodoro\b|\bpomodori\b/,'pomodoro')||
     phrase(/\bpeperoni\b|\bpeperone\b/,'peperoni')||
     phrase(/\btonno\b.*\bolio\b/,'tonno all\'olio')||
@@ -173,6 +175,30 @@ function simplifyReceiptName(rawName){
     phrase(/\bbibita\b.*\blimone\b|\blimonata\b/,'bibita al limone')||
     phrase(/\bbibita\b.*\bcola\b|\bcoca cola\b/,'bibita cola')||
     phrase(/\bbibita\b/,'bibita')||
+    phrase(/\bpizza\b/,'pizza')||
+    phrase(/\bmojito soda\b/,'mojito soda')||
+    phrase(/\bsfoglia\b/,'pasta sfoglia')||
+    phrase(/\bgrana padano\b/,'grana padano')||
+    phrase(/\bsalame\b/,'salame')||
+    phrase(/\binsalata russa\b/,'insalata russa')||
+    phrase(/\bmozzarella\b/,'mozzarella')||
+    phrase(/\bspaghettoni\b/,'spaghettoni')||
+    phrase(/\bsalatini\b/,'salatini')||
+    phrase(/\binfuso\b.*\bbosco\b/,'infuso ai frutti di bosco')||
+    phrase(/\baperitivo\b/,'aperitivo')||
+    phrase(/\bphiladelphia\b/,'formaggio spalmabile')||
+    phrase(/\bchips\b|\bpatatine\b/,'patatine')||
+    phrase(/\bcorn flakes\b|\bcereali\b/,'cereali')||
+    phrase(/\bbiscotti\b.*\bgocce\b/,'biscotti con gocce')||
+    phrase(/\bbiscotti\b|\bgocciole\b/,'biscotti')||
+    phrase(/\bfunghi\b/,'funghi')||
+    phrase(/\bsalmone\b/,'salmone')||
+    phrase(/\bpesto\b/,'pesto')||
+    phrase(/\bmaionese\b/,'maionese')||
+    phrase(/\bsottilette\b/,'sottilette')||
+    phrase(/\bspuntinelle\b/,'spuntinelle')||
+    phrase(/\bvassoio\b/,'vassoio')||
+    phrase(/\btovaglioli\b/,'tovaglioli')||
     phrase(/\bdetersivo\b.*\bpiatti\b/,'detersivo piatti')||
     phrase(/\bdetersivo\b.*\blavatrice\b/,'detersivo lavatrice')||
     phrase(/\bdetersivo\b/,'detersivo')||
@@ -194,7 +220,7 @@ function simplifyReceiptName(rawName){
   let name=kept.slice(0,4).join(' ');
   return name[0].toUpperCase()+name.slice(1);
 }
-const receiptFoodWords=new Set(('infuso zenzero hamburger croissant lemon soda bibita peperoni pomodoro passata sfoglia latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori insalata patate cipolle aglio carote zucchine melanzane peperone mele mela pere pera banane arance limoni fragole acqua vino birra succo mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental asiago taleggio mascarpone panna gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa porchetta arrosto polpette cotoletta bistecca filetto costata spalla coscia petto baguette ciabatta panino piadina tortilla lasagne tortellini ravioli gnocchi spaghetti penne fusilli rigatoni farfalle bucatini linguine tagliatelle fettuccine pappardelle pastina minestra zuppa brodo dado aceto maionese ketchup senape spezie the tisana camomilla orzo farro quinoa couscous polenta semolino tapioca lievito bicarbonato amido fecola pangrattato grissini taralli friselle crostini snack patatine popcorn arachidi pistacchi anacardi datteri fichi albicocche pesche susine mirtilli lamponi more ribes avocado mango papaya cocco castagne zucca carciofi asparagi fagiolini taccole bietole cicoria radicchio rucola lattuga valeriana indivia scarola verza cavolo cavolini porri scalogno ravanelli barbabietole topinambur sedano finocchio funghi champignon porcini tartufo').split(' '));
+const receiptFoodWords=new Set(('infuso zenzero hamburger croissant lemon soda bibita peperoni pomodoro passata sfoglia latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori insalata patate cipolle aglio carote zucchine melanzane peperone mele mela pere pera banane arance limoni fragole acqua vino birra succo mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental asiago taleggio mascarpone panna gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa porchetta arrosto polpette cotoletta bistecca filetto costata spalla coscia petto baguette ciabatta panino piadina tortilla lasagne tortellini ravioli gnocchi spaghetti penne fusilli rigatoni farfalle bucatini linguine tagliatelle fettuccine pappardelle pastina minestra zuppa brodo dado aceto maionese ketchup senape spezie the tisana camomilla orzo farro quinoa couscous polenta semolino tapioca lievito bicarbonato amido fecola pangrattato grissini taralli friselle crostini snack patatine popcorn arachidi pistacchi anacardi datteri fichi albicocche pesche susine mirtilli lamponi more ribes avocado mango papaya cocco castagne zucca carciofi asparagi fagiolini taccole bietole cicoria radicchio rucola lattuga valeriana indivia scarola verza cavolo cavolini porri scalogno ravanelli barbabietole topinambur sedano finocchio funghi champignon porcini tartufo spuntinelle pizza sottilette maionese grana salatini aperitivo mojito spaghettoni gocciole pesto').split(' '));
 function receiptItemCategory(name,rules={},originalName=''){
   const learned=rules[normalized(originalName)]||rules[normalized(name)];
   if(learned)return learned;
@@ -324,7 +350,7 @@ function parseReceipt(text,rules={}){
       continue;
     }
     const summaryName=normalized(name).replace(/\s+\d{1,2}\s*%\s*$/,'').trim();
-    if(/^(?:sub\s*totale|subtotale|valore\s+sconti|totale\s+sconti|sconti\s+totali|pagamento\s+elettronico|pagamento\s+(?:con\s+)?(?:carta|bancomat|pos)|importo\s+(?:pagato|eur|euro|totale)|totale\s+(?:documento|complessivo|pagato|euro|eur)|totale|da\s+pagare|resto|contanti|bancomat|carta\s+(?:di\s+)?(?:credito|debito))\b/.test(summaryName)){
+    if(/^(?:sub\s*totale|subtotale|valore\s+sconti|totale\s+sconti|sconti\s+totali|pagamento\s+elettronico|pagamento\s+(?:con\s+)?(?:carta|bancomat|pos)|importo\s+(?:pagato|eur|euro|totale)|totale\s+(?:documento|complessivo|pagato|euro|eur|imponibile|iva)|imponibile|di\s+cui\s+iva|iva\s+(?:totale|dovuta)|totale|da\s+pagare|resto|contanti|bancomat|carta\s+(?:di\s+)?(?:credito|debito))\b/.test(summaryName)){
       if(/^(?:importo\s+(?:pagato|eur|euro|totale)|totale|da\s+pagare)\b/.test(summaryName)&&value>0)total=value;
       clearPending();continue;
     }
@@ -359,7 +385,38 @@ function parseReceipt(text,rules={}){
     pushItem(name,qty||1,totalValue,unit===null||unit===undefined?null:unit);
     clearPending();
   }
-  return{merchant,date,total,items,check:receiptCheck(items,total||undefined)};
+  /* Plausibilita importi: una riga articolo non puo superare il totale
+     documento ne esserne una quota anomala su uno scontrino con molte
+     righe. Caso tipico: colonna IVA fusa col prezzo senza spazio
+     ("10" + "2,45" letto "102,45" e attribuito all'articolo vicino).
+     Se separare l'aliquota IVA dal prezzo fa quadrare il conto al
+     centesimo, si corregge; altrimenti la riga anomala esce dalla
+     somma e resta un dubbio singolo da scegliere (suspects), mai
+     sommata in silenzio. */
+  const suspects=[];
+  if(total>0&&items.length>=3){
+    const sumCents=items.reduce((sum,i)=>sum+Math.round(i.total*100),0),totalCents=Math.round(total*100);
+    for(let idx=items.length-1;idx>=0;idx--){
+      const item=items[idx],valueCents=Math.round(item.total*100);
+      const anomalous=valueCents>totalCents||(items.length>=8&&valueCents>totalCents*0.4);
+      if(!anomalous)continue;
+      const digits=String(Math.floor(Math.abs(item.total)));
+      let repaired=null;
+      for(const vat of ['10','22','4']){
+        if(!digits.startsWith(vat)||digits.length<=vat.length)continue;
+        const rest=digits.slice(vat.length).replace(/^0+(?=\d)/,'');
+        const candidate=Math.round((Number(rest)+ (Math.abs(item.total)%1))*100);
+        if(candidate>0&&candidate<=totalCents*0.4&&Math.abs(sumCents-valueCents+candidate-totalCents)<=1){repaired=candidate/100;break}
+      }
+      if(repaired!==null){
+        item.total=repaired;
+        if(item.unitPrice===null||item.unitPrice===undefined||Math.round(item.unitPrice*100)===valueCents)item.unitPrice=round(repaired/(item.qty||1));
+        continue;
+      }
+      suspects.unshift(items.splice(idx,1)[0]);
+    }
+  }
+  return{merchant,date,total,items,suspects,check:receiptCheck(items,total||undefined)};
 }
 function receiptDocumentNumber(text){let m=String(text||'').match(/(?:documento|scontrino|ricevuta|fattura|doc\.?)\s*(?:n\.?|nr\.?|numero|#)?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\/-]{2,})/i);return m?m[1].toUpperCase():''}
 
@@ -523,7 +580,7 @@ function compareReceiptReadings(texts,rules={}){
     let score=0;
     if(readingQuadrates[idx])score+=1000000;
     if(totalCents>0)score-=Math.abs(readingSums[idx]-totalCents);
-    score+=Math.min(r.items.length,200);
+    score+=Math.min(r.items.length,200)-(r.suspects?r.suspects.length*50000:0);
     if(score>bestBaseScore){bestBaseScore=score;baseIdx=idx}
   });
   const baseQuadrates=!!readingQuadrates[baseIdx];
@@ -582,6 +639,17 @@ function compareReceiptReadings(texts,rules={}){
       extra++;
     });
   }
+  /* Righe anomale escluse dalla somma (es. IVA fusa col prezzo):
+     dubbio singolo esplicito, scelta tra tenerla o lasciarla fuori. */
+  (readings[baseIdx].suspects||[]).forEach((suspect,k)=>{
+    conflicts.push({
+      field:'item-outlier-'+k,
+      label:'Riga anomala esclusa dalla somma: tenerla?',
+      rowIndex:consensusItems.length,
+      values:[itemLabel(suspect)+' €','(riga assente: esclusa)'],
+      raw:[suspect,null]
+    });
+  });
   chosen.items=consensusItems;
   chosen.check=receiptCheck(consensusItems,chosen.total||undefined);
   const itemsTotalCents=consensusItems.reduce((sum,i)=>sum+cents(i.total),0);

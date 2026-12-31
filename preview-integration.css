@@ -436,6 +436,7 @@ body.tf-preview.theme-night .app-topbar .top-exit {
 }
 
 /* Icona rotante lettura OCR: gira durante la lettura, si ferma a fine lettura (rimossa). */
-.ocr-spinner{display:inline-block;width:18px;height:18px;border-radius:50%;border:3px solid rgba(14,58,52,.25);border-top-color:#0e3a34;animation:ocr-spin .8s linear infinite;vertical-align:middle}
+#movementFileStatus[aria-busy="true"],#ocrStatus[aria-busy="true"]{display:flex;justify-content:flex-end;padding-right:32%;box-sizing:border-box}
+.ocr-spinner{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:3px solid rgba(14,58,52,.25);border-top-color:#0e3a34;animation:ocr-spin .8s linear infinite;vertical-align:middle}
 @keyframes ocr-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ocr-spinner{animation-duration:2.4s}}
