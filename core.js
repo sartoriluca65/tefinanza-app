@@ -56,20 +56,187 @@ function detailDiscountValue(value){return value===null||value===undefined||valu
 function detailItemTotal(item={}){let qty=Number(item.qty),unit=Number(item.unitPrice),discount=detailDiscountValue(item.discount)||0;if(!Number.isFinite(qty)||!Number.isFinite(unit)||!Number.isFinite(discount))return NaN;return round(qty*unit-discount)}
 function detailUnitPrice(item={}){let qty=Number(item.qty),total=Number(item.total),discount=detailDiscountValue(item.discount)||0;if(!(qty>0)||!Number.isFinite(total)||!Number.isFinite(discount))return NaN;return Math.round((total+discount)/qty*1e6)/1e6}
 function normalizeDetailItem(item={}){let qty=Number(item.qty)>0?Number(item.qty):1,discount=detailDiscountValue(item.discount),hasTotal=item.total!==null&&item.total!==undefined&&item.total!==''&&Number.isFinite(Number(item.total)),total=hasTotal?round(Number(item.total)):detailItemTotal({qty,unitPrice:item.unitPrice,discount}),hasUnit=item.unitPrice!==null&&item.unitPrice!==undefined&&item.unitPrice!==''&&Number.isFinite(Number(item.unitPrice)),unitPrice=hasUnit?Math.round(Number(item.unitPrice)*1e6)/1e6:detailUnitPrice({qty,total,discount});return{...item,qty,unitPrice,discount,total}}
+
+/* Correzione prudente dei nomi articolo: dizionario minimo di parole
+   italiane alimentari/comuni. Un token viene corretto solo se non e gia
+   nel dizionario e ha esattamente un candidato a distanza di edit 1
+   (es. HORTADELLA -> MORTADELLA, IATTE -> LATTE). Marchi e nomi gia
+   giusti non vengono toccati; in caso di ambiguita resta l'originale. */
+const receiptWordDictionary=new Set(('latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori pomodoro insalata patate cipolle aglio carote zucchine melanzane peperoni mele mela pere pera banane arance limoni fragole acqua vino birra succo detersivo sapone shampoo carta igienica tovaglioli piatti bicchieri intero parzialmente scremato fresco fresca biologico biologica integrale integrali naturale naturali affettato affettati cotto crudo stagionato grattugiato mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental groviera asiago taleggio crescenza mascarpone panna crema gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia mandarino kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa culatello porchetta arrosto hamburger polpette cotoletta bistecca filetto costata spalla coscia petto ali fegato trippa pane bauletto baguette ciabatta rosetta filone panino focaccina piadina tortilla wraps sfoglia brise frolla panettone pandoro colomba uovo pasqua natale detergente ammorbidente candeggina sgrassatore anticalcare spugne sacchi spazzatura alluminio pellicola forno tovaglia fazzoletti cotone assorbenti pannolini dentifricio spazzolino bagnoschiuma deodorante crema solare').split(' '));
+function editDistance(a,b){
+  a=String(a||'');b=String(b||'');
+  if(Math.abs(a.length-b.length)>2)return 99;
+  let prev=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    let cur=[i];
+    for(let j=1;j<=b.length;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[b.length];
+}
+function correctReceiptName(name){
+  return String(name||'').replace(/[A-Za-zÀ-ÿ]{4,}/g,token=>{
+    const key=normalized(token);
+    if(receiptWordDictionary.has(key)||/^(?:sconto|sconti|reso|rimborso|restituzione|totale|subtotale|articolo|negozio|promozione|buono|coupon|abbuono|riduzione|pagamento|contanti|resto)$/.test(key))return token;
+    let candidates=[];
+    for(const w of receiptWordDictionary){if(Math.abs(w.length-key.length)<=1&&editDistance(key,w)===1){candidates.push(w);if(candidates.length>1)break}}
+    if(candidates.length!==1)return token;
+    const fixed=candidates[0];
+    if(token===token.toUpperCase())return fixed.toUpperCase();
+    if(token[0]===token[0].toUpperCase())return fixed[0].toUpperCase()+fixed.slice(1);
+    return fixed;
+  });
+}
+/* Bounding box del contenuto scuro su griglia di luminanza (array piatto
+   o righe). Soglia 160: la filigrana chiara resta fuori. Densita minima
+   per riga/colonna: macchie isolate ignorate; righe/colonne quasi tutte
+   scure (bordi scanner) ignorate. Margine 2% del riquadro. cropped=true
+   solo se il ritaglio riduce l'area in modo significativo (<=85%):
+   pagine piene ed estratti conto restano interi. Funzione pura, usata
+   da cleanCanvas in app.js su una sonda ridotta dell'immagine. */
+function ocrContentBox(luminance,width,height,options={}){
+  const threshold=options.threshold??160;
+  let w=width,h=height,data=luminance;
+  if(Array.isArray(luminance)&&Array.isArray(luminance[0])){h=luminance.length;w=luminance[0].length;data=luminance.flat()}
+  w=Math.floor(w)||0;h=Math.floor(h)||0;
+  const full={x:0,y:0,width:w,height:h,cropped:false,areaRatio:1};
+  if(!data||!w||!h||data.length<w*h)return full;
+  const rowDark=new Uint32Array(h),colDark=new Uint32Array(w);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[y*w+x]<threshold){rowDark[y]++;colDark[x]++}
+  const minRow=Math.max(3,Math.round(w*0.002)),minCol=Math.max(3,Math.round(h*0.002));
+  let top=-1,bottom=-1,left=-1,right=-1;
+  for(let y=0;y<h;y++)if(rowDark[y]>=minRow&&rowDark[y]<w*0.95){if(top<0)top=y;bottom=y}
+  for(let x=0;x<w;x++)if(colDark[x]>=minCol&&colDark[x]<h*0.95){if(left<0)left=x;right=x}
+  if(top<0||left<0)return full;
+  const boxW=right-left+1,boxH=bottom-top+1;
+  const marginX=Math.max(2,Math.round(boxW*0.02)),marginY=Math.max(2,Math.round(boxH*0.02));
+  const x=Math.max(0,left-marginX),y=Math.max(0,top-marginY);
+  const x2=Math.min(w,right+marginX+1),y2=Math.min(h,bottom+marginY+1);
+  const areaRatio=((x2-x)*(y2-y))/(w*h);
+  if(areaRatio>0.85)return full;
+  return{x,y,width:x2-x,height:y2-y,cropped:true,areaRatio};
+}
+/* Nome prodotto semplificato: tipologia leggibile senza marca, pesi,
+   formati e confezioni. Le distinzioni utili restano (latte di soia,
+   passata di pomodoro vs pomodoro, acqua frizzante). Categoria secondo
+   quelle esistenti: Alimentari per cibo e bibite (non esiste Bibite ne
+   Verdura), Casa per pulizia/igiene, Altro solo per non alimentari
+   come sacchetto e shoppers. */
+const receiptBrands=new Set(('stuffer barilla dececco rummo garofalo divella voiello granarolo parmalat milbona combino alesto marlene melinda valfrutta rio callipo star knorr maggi heinz mutti cirio buitoni cameo findus orogel bonduelle aia wuber beretta negromi rigamonti levoni fiorucci montorsi ambrosoli rigoni zuegg hero pfanner santal yoga dole chiquita levissima ferrarelle uliveto rocchetta guizza sangemini lilia ferrero kinder plasmon mellin hipp pampers huggies dash dixan ace vanish finish pril svelto nelsen napisan lysoform colgate nivea garnier dove palmolive galbani philadelphia danone yomo activia mulino bianco panestelle').split(' '));
+const receiptAbbreviations={crois:'croissant',croiss:'croissant',albic:'albicocca',mozz:'mozzarella',parm:'parmigiano',prosciut:'prosciutto',mortad:'mortadella',pomod:'pomodoro',peper:'peperoni',bib:'bibita',bev:'bevanda',deters:'detersivo',igien:'igienica',surgel:'surgelato',integr:'integrale',biolog:'biologico',extraverg:'extravergine',evo:'extravergine',pass:'passata',form:'formaggio',sal:'salame',bres:'bresaola',panc:'pancetta',salsicc:'salsiccia',hamb:'hamburger',polp:'polpette',cotol:'cotoletta',merl:'merluzzo',salm:'salmone',gamb:'gamberi',spin:'spinaci',zucch:'zucchine',melanz:'melanzane',carot:'carote',cipol:'cipolle',pat:'patate',insal:'insalata',frag:'fragole',ban:'banane',aran:'arance',lim:'limoni',yog:'yogurt',bisc:'biscotti',crack:'crackers',griss:'grissini',focacc:'focaccia',piad:'piadina',tortell:'tortellini',rav:'ravioli',gnoc:'gnocchi',spagh:'spaghetti',tagliat:'tagliatelle',fettucc:'fettuccine',lasagn:'lasagne',ton:'tonno',acc:'acciughe',sard:'sardine',caf:'caffe',ciocc:'cioccolato',marmell:'marmellata',crem:'crema'};
+const receiptFormatWords=new Set(('gr g kg mg lt l cl ml dl pz pezzi conf confezione pacco pacchetto vaschetta vasetto barattolo bottiglia lattina sleek brick tetrapak cartone scatola bustina busta sacco rotoli rotolo fogli pezzo formato maxi mini family risparmio convenienza offerta promo shoppers shopper bio biologico biologica premium selezione speciale tradizionale classico classica originale uht ps parzialmente scremato intero intera angus bovino bovina suino suina vitello manzo').split(' '));
+function simplifyReceiptName(rawName){
+  let corrected=correctReceiptName(String(rawName||'').trim());
+  let tokens=normalized(corrected).split(' ').filter(Boolean).map(t=>receiptAbbreviations[t]||t);
+  const joined=tokens.join(' ');
+  const has=(...words)=>words.some(w=>tokens.includes(w));
+  const phrase=(re,value)=>re.test(joined)?value:null;
+  let specific=
+    phrase(/\bhamburger\b/,'hamburger')||
+    phrase(/\bcroissant\b.*\balbicocca\b|\balbicocca\b.*\bcroissant\b/,'croissant all\'albicocca')||
+    phrase(/\bcroissant\b.*\bcioccolato\b/,'croissant al cioccolato')||
+    phrase(/\bcroissant\b.*\bcrema\b/,'croissant alla crema')||
+    phrase(/\bcroissant\b/,'croissant')||
+    phrase(/\blemon soda\b|\bsoda lemon\b/,'lemon soda')||
+    phrase(/\bpasta sfoglia\b|\bsfoglia\b.*\bpasta\b/,'pasta sfoglia')||
+    phrase(/\bpassata rustica\b/,'passata rustica')||
+    phrase(/\bpassata\b/,'passata di pomodoro')||
+    phrase(/\blatte\b.*\bsoia\b/,'latte di soia')||
+    phrase(/\blatte\b.*\bavena\b/,'latte di avena')||
+    phrase(/\blatte\b.*\bmandorla\b/,'latte di mandorla')||
+    phrase(/\blatte\b.*\bcocco\b/,'latte di cocco')||
+    phrase(/\blatte senza lattosio\b/,'latte senza lattosio')||
+    phrase(/\blatte\b/,'latte')||
+    phrase(/\bsacchetto\b.*\bortofrutta\b/,'sacchetto ortofrutta')||
+    phrase(/\bshoppers?\b|\bsacchetto\b|\bborsa spesa\b/,'sacchetto')||
+    phrase(/\bcarta igienica\b/,'carta igienica')||
+    phrase(/\bolio\b.*\bextravergine\b|\bolio\b.*\bextra vergine\b/,'olio extravergine')||
+    phrase(/\bolio\b.*\bgirasole\b/,'olio di girasole')||
+    phrase(/\bolio\b.*\bsemi\b/,'olio di semi')||
+    phrase(/\bacqua\b.*\bfrizzante\b|\bacqua\b.*\bgassata\b/,'acqua frizzante')||
+    phrase(/\bacqua\b.*\bnaturale\b/,'acqua naturale')||
+    phrase(/\bacqua\b/,'acqua')||
+    phrase(/\bpomodoro\b|\bpomodori\b/,'pomodoro')||
+    phrase(/\bpeperoni\b|\bpeperone\b/,'peperoni')||
+    phrase(/\btonno\b.*\bolio\b/,'tonno all\'olio')||
+    phrase(/\btonno\b.*\bnaturale\b/,'tonno al naturale')||
+    phrase(/\bprosciutto cotto\b/,'prosciutto cotto')||
+    phrase(/\bprosciutto crudo\b/,'prosciutto crudo')||
+    phrase(/\bsucco\b.*\barancia\b/,'succo d\'arancia')||
+    phrase(/\bsucco\b.*\balbicocca\b/,'succo all\'albicocca')||
+    phrase(/\bsucco\b.*\bpera\b/,'succo alla pera')||
+    phrase(/\bsucco\b.*\bpesca\b/,'succo alla pesca')||
+    phrase(/\bbibita\b.*\barancia\b|\baranciata\b/,'bibita all\'arancia')||
+    phrase(/\bbibita\b.*\blimone\b|\blimonata\b/,'bibita al limone')||
+    phrase(/\bbibita\b.*\bcola\b|\bcoca cola\b/,'bibita cola')||
+    phrase(/\bbibita\b/,'bibita')||
+    phrase(/\bdetersivo\b.*\bpiatti\b/,'detersivo piatti')||
+    phrase(/\bdetersivo\b.*\blavatrice\b/,'detersivo lavatrice')||
+    phrase(/\bdetersivo\b/,'detersivo')||
+    null;
+  if(specific)return specific[0].toUpperCase()+specific.slice(1);
+  /* Generico: via marche, formati, numeri e riempitivi; restano le
+     prime parole di tipologia (max 4), distinzioni incluse. */
+  let kept=tokens.filter(t=>{
+    if(receiptBrands.has(t)||receiptFormatWords.has(t))return false;
+    if(/^\d+$/.test(t)&&t!=='00')return false;
+    if(/^\d+(?:g|kg|mg|lt|l|cl|ml|pz)$/.test(t))return false;
+    if(/^x\d+$/.test(t)||/^\d+x$/.test(t))return false;
+    if(['di','del','della','dei','delle','da','a','ai','alle','il','lo','la','le','i','gli','un','una','con','e'].includes(t))return false;
+    return true;
+  });
+  if(has('pasta')&&!has('fresca'))kept=kept.filter(t=>t!=='rosa');
+  if(!kept.length)kept=tokens.filter(t=>!/^\d+$/.test(t));
+  if(!kept.length)return corrected;
+  let name=kept.slice(0,4).join(' ');
+  return name[0].toUpperCase()+name.slice(1);
+}
+const receiptFoodWords=new Set(('hamburger croissant lemon soda bibita peperoni pomodoro passata sfoglia latte pane pasta riso olio formaggio prosciutto mortadella salame pollo tacchino manzo maiale pesce merluzzo tonno salmone uova burro yogurt farina zucchero sale pepe caffe biscotti crackers grissini pizza focaccia pomodori insalata patate cipolle aglio carote zucchine melanzane peperone mele mela pere pera banane arance limoni fragole acqua vino birra succo mozzarella parmigiano pecorino ricotta stracchino gorgonzola scamorza provolone fontina emmental asiago taleggio mascarpone panna gelato cioccolato cacao miele marmellata nutella cereali avena mais piselli fagioli ceci lenticchie spinaci broccoli cavolfiore finocchi sedano prezzemolo basilico rosmarino origano cannella vaniglia limone arancia kiwi ananas pesca albicocca ciliegie uva melone anguria prugne noci nocciole mandorle arachidi olive capperi acciughe sardine sgombro gamberi calamari cozze vongole orata branzino trota salsiccia pancetta guanciale speck bresaola coppa porchetta arrosto polpette cotoletta bistecca filetto costata spalla coscia petto baguette ciabatta panino piadina tortilla lasagne tortellini ravioli gnocchi spaghetti penne fusilli rigatoni farfalle bucatini linguine tagliatelle fettuccine pappardelle pastina minestra zuppa brodo dado aceto maionese ketchup senape spezie the tisana camomilla orzo farro quinoa couscous polenta semolino tapioca lievito bicarbonato amido fecola pangrattato grissini taralli friselle crostini snack patatine popcorn arachidi pistacchi anacardi datteri fichi albicocche pesche susine mirtilli lamponi more ribes avocado mango papaya cocco castagne zucca carciofi asparagi fagiolini taccole bietole cicoria radicchio rucola lattuga valeriana indivia scarola verza cavolo cavolini porri scalogno ravanelli barbabietole topinambur sedano finocchio funghi champignon porcini tartufo').split(' '));
+function receiptItemCategory(name,rules={},originalName=''){
+  const learned=rules[normalized(originalName)]||rules[normalized(name)];
+  if(learned)return learned;
+  const n=normalized(name),tokens=n.split(' ');
+  if(/\b(?:sacchetto|shoppers?|vassoio|tovaglioli|piatti|bicchieri|posate)\b/.test(n)&&!/\b(?:pane|pasta|latte)\b/.test(n))return 'Altro';
+  if(/carta igienica|detersivo|detergente|sapone|shampoo|bagnoschiuma|dentifricio|spazzolino|deodorante|ammorbidente|candeggina|sgrassatore|anticalcare|spugne|assorbenti|pannolini|cotone/.test(n))return 'Casa';
+  if(/maglietta|maglia|pantaloni|mutande|calzini|scarpe|vestito|giacca|camicia/.test(n))return 'Abbigliamento';
+  if(tokens.some(t=>receiptFoodWords.has(t)||receiptWordDictionary.has(t)))return 'Alimentari';
+  const fallback=categoryFor(name,rules);
+  return fallback==='Ristorazione'?'Alimentari':fallback;
+}
 function parseReceipt(text,rules={}){
   const allLines=String(text||'').replace(/[−–]/g,'-').split(/\r?\n/)
     .map(s=>s.replace(/\t+/g,' ').replace(/(\d)\s*([.,])\s*(\d{2})\b/g,'$1$2$3').replace(/\s+/g,' ').trim())
     .filter(Boolean);
   const cut=allLines.findIndex(l=>/^(?:dettaglio\s+forme\s+di\s+pagamento|coupon\s+riscattati|punti\s+ottenuti|acquisto\s+effettuato\s+in|transazione\s+autorizzata|importo\s+eur)\b/i.test(l));
   const lines=cut>=0?allLines.slice(0,cut):allLines;
-  let merchant=lines.find(l=>/\b(?:lidl|tosano)\b/i.test(l))||lines.find(l=>/[a-zA-Z]{3}/.test(l)&&!/^\d|documento|scontrino|partita|p\.?iva|riepilogo|descrizione|offerta|subtotale|totale/i.test(l))||'';
-  if(/\blidl\b/i.test(merchant))merchant='Lidl';else if(/\btosano\b/i.test(merchant))merchant='Tosano';
+  /* Negozio: solo catena nota o riga di intestazione senza importo prima
+     della tabella articoli. Se l'intestazione e tagliata fuori pagina
+     (restano P.IVA e DOCUMENTO COMMERCIALE) il negozio resta vuoto da
+     compilare a mano: mai indovinarlo da una riga articolo o documento,
+     altrimenti cambia a ogni lettura e crea un falso conflitto. */
+  let merchant='';
+  const chainLine=lines.find(l=>/\b(?:lidl|tosano)\b/i.test(l)&&!/sconto|promo|offerta/i.test(l));
+  if(chainLine)merchant=/\blidl\b/i.test(chainLine)?'Lidl':'Tosano';
+  else{
+    const headerEnd=lines.findIndex(l=>/^(?:descrizione\b.*\b(?:iva|prezzo)\b|articolo\b.*\bprezzo\b)/i.test(l)||/-?\d{1,7}(?:[.,]\d{3})*[.,]\d{2}\s*(?:€|EUR)?$/i.test(l));
+    const headerLines=(headerEnd>=0?lines.slice(0,headerEnd):lines.slice(0,6)).slice(0,8);
+    merchant=headerLines.find(l=>{
+      const n=normalized(l);
+      return /[A-Za-zÀ-ÿ]{3}/.test(l)&&l.length<=70
+        &&!/-?\d+[.,]\d{2}\b/.test(l)
+        &&!/^(?:documento|scontrino|ricevuta|partita|p\.?\s*iva|codice fiscale|c\.f\.|tel|telefono|fax|descrizione|prezzo|quantita|importo|totale|subtotale|riepilogo|pagamento|punti|saldo|grazie|arrivederci|operatore|cassa|via|viale|piazza|corso|strada|www\.|http|iva\b)/i.test(n)
+        &&!/\b(?:documento commerciale|p\.?\s*iva|partita iva|codice fiscale)\b/i.test(n)
+        &&!/\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}/.test(l)
+        &&(l.match(/\d/g)||[]).length<5;
+    })||'';
+  }
   let date='',total=0;const items=[];
   let pendingQty=null,pendingUnit=null,pendingName='';
   const clearPending=()=>{pendingQty=null;pendingUnit=null;pendingName=''};
-  const categoryOf=name=>/carta\s*igien|detersiv|sapone/i.test(name)?'Casa':categoryFor(name,rules);
+  const categoryOf=(name,original)=>receiptItemCategory(name,rules,original||name);
   const pushItem=(name,qty,totalValue,unitPrice,discount=null)=>{
-    const item=normalizeDetailItem({id:uid(),name:String(name).trim(),qty:qty||1,total:totalValue,unitPrice:unitPrice===undefined?null:unitPrice,discount,category:categoryOf(name)});
+    const simpleName=simplifyReceiptName(String(name).trim());
+    const item=normalizeDetailItem({id:uid(),name:simpleName,qty:qty||1,total:totalValue,unitPrice:unitPrice===undefined?null:unitPrice,discount,category:categoryOf(simpleName,name)});
     items.push(item);return item;
   };
   /* Sconto/reso: associato all'articolo nominato se la riga lo nomina,
@@ -130,6 +297,12 @@ function parseReceipt(text,rules={}){
     }
     let value=money(match[1]);if(/\(\s*-?\d/.test(line.slice(match.index))&&value>0)value=-value;
     let name=line.slice(0,match.index).replace(/(?:€|EUR)\s*$/i,'').trim();
+    /* Colonna IVA tra descrizione e prezzo: "LATTE 4 1,81" / tab / "4%".
+       Si toglie solo l'aliquota 4/10/22 in coda al nome; quantita e pesi
+       veri restano (GR 250, X6, LT.1) e "UOVA X 4" non viene mangiato. */
+    name=name.replace(/^(.+?[A-Za-zÀ-ÿ].*?)\s+(?:iva\s*)?(?:4|10|22)%?$/i,(whole,base)=>{
+      return /(?:^|\s)(?:x|×|gr|g|kg|lt|l|ml|pz|conf|n\.?)$/i.test(base.trim())?whole:base.trim();
+    });
     const paymentLabel=normalized(name).replace(/[^a-z0-9]+/g,' ').trim();
     if(/^(?:pagat[oaie]|pagamento|pagamenti|pagto|pagam|pag\s*to|importo\s+pagat[oaie]|totale\s+pagat[oaie]|somma\s+pagat[oaie]|somma\s+incassata|transazione|operazione\s+pos|pos\b|carta(?:\s+(?:di\s+)?(?:credito|debito))?$|bancomat\b|contanti\b|resto\b|sub\s*totale\b|valore\s+sconti\b|totale\s+sconti\b|riepilogo\b|dettaglio\s+pagamenti\b|buono\s+pasto\b|ticket\b|punti\b|saldo\s+punti\b)/i.test(paymentLabel)){
       if(!total&&value>0&&/^(?:importo|totale|somma)\s+pagat[oaie]\b/.test(paymentLabel))total=value;
@@ -186,39 +359,188 @@ function parseReceipt(text,rules={}){
   return{merchant,date,total,items,check:receiptCheck(items,total||undefined)};
 }
 function receiptDocumentNumber(text){let m=String(text||'').match(/(?:documento|scontrino|ricevuta|fattura|doc\.?)\s*(?:n\.?|nr\.?|numero|#)?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\/-]{2,})/i);return m?m[1].toUpperCase():''}
-/* Doppia lettura OCR: confronta i campi chiave estratti da due (o tre)
-   letture indipendenti dello stesso documento. Non sostituisce il parser:
-   lo riusa su ogni lettura. Esito 'verified' solo se le letture concordano
-   (o una terza lettura fa maggioranza) E la quadratura torna entro 0,01:
-   somma righe (sconti e resi gia negativi) = totale. In ogni altro caso
-   esito 'doubt' con i campi dubbi e i valori letti: decide l'utente,
-   niente viene salvato in silenzio. */
+/* Doppia lettura OCR: confronta due (o tre) letture indipendenti dello
+   stesso documento riusando il parser su ognuna.
+   - Negozio vuoto in una lettura e presente nell'altra non e un conflitto
+     (intestazione tagliata/illeggibile in una passata): si tiene quello
+     letto. Vuoto in tutte: nessun conflitto, campo da compilare a mano.
+   - Righe allineate per sequenza di importi (quantita, unitario, sconto,
+     totale), non come chiave unica dell'intero scontrino: una lettera
+     diversa in un nome su 75 righe non blocca tutto.
+   - Importi concordi (o maggioranza con 3 letture) e nomi diversi solo
+     per poche lettere: nome scelto per maggioranza per-riga; con 2
+     letture criterio deterministico: prima il nome ripetuto in altre
+     righe dello stesso scontrino (articoli ripetuti = maggioranza
+     interna), poi il nome piu plausibile (parole italiane note, meno
+     caratteri strani), a parita la prima lettura. Nomi del tutto
+     diversi e irrisolvibili restano conflitto sulla singola riga.
+   - Solo righe con importi discordi, assenti in una lettura o nomi
+     irrisolvibili sono conflitti, elencati riga per riga.
+   - Quadratura sul consenso migliore: se una lettura quadra 0,00 e il
+     totale concorda, la quadratura e ok anche se un'altra lettura ha una
+     riga errata, purche le righe di consenso quadrino. Il conflitto sulla
+     riga resta comunque da scegliere: niente salvato in silenzio. */
 function compareReceiptReadings(texts,rules={}){
   const readings=(texts||[]).filter(t=>String(t||'').trim()).map(t=>{let r=parseReceipt(t,rules);return{...r,documentNumber:receiptDocumentNumber(t)}});
   if(readings.length<2)return{status:'doubt',verified:false,readings,conflicts:[{field:'readings',label:'Letture disponibili',values:[String(readings.length)]}],quadrature:null,chosen:readings[0]||null};
-  const cents=v=>Math.round((Number(v)||0)*100);
-  const itemKey=i=>[normalized(i.name),Number(i.qty)||1,Math.round((Number(i.unitPrice)||0)*10000),i.discount===null||i.discount===undefined?'':cents(i.discount),cents(i.total)].join('|');
-  const discountEntries=r=>r.items.flatMap(i=>i.discount?[{name:i.name,amount:-i.discount}]:i.total<0?[{name:i.name,amount:i.total}]:[]);
-  const fields=[
-    {field:'date',label:'Data',key:r=>r.date||'',show:r=>r.date||'(non letta)'},
-    {field:'merchant',label:'Negozio',key:r=>normalized(r.merchant||''),show:r=>r.merchant||'(non letto)'},
-    {field:'total',label:'Totale',key:r=>String(cents(r.total)),show:r=>r.total?r.total.toFixed(2).replace('.',',')+' €':'(non letto)'},
-    {field:'documentNumber',label:'Numero documento',key:r=>r.documentNumber||'',show:r=>r.documentNumber||'(non letto)'},
-    {field:'items',label:'Righe articolo, quantita e prezzo unitario',key:r=>r.items.map(itemKey).join(';'),show:r=>r.items.length?r.items.map(i=>i.name+' '+(Number(i.qty)||1)+' x '+(Number(i.unitPrice)||0).toFixed(2).replace('.',',')+(i.discount?' - sconto/reso '+Number(i.discount).toFixed(2).replace('.',','):'')+' = '+(Number(i.total)||0).toFixed(2).replace('.',',')).join(' · '):'(nessuna riga)'},
-    {field:'discounts',label:'Sconti e resi',key:r=>discountEntries(r).map(i=>[normalized(i.name),cents(i.amount)].join('|')).join(';'),show:r=>{let d=discountEntries(r);return d.length?d.map(i=>i.name+' '+i.amount.toFixed(2).replace('.',',')).join(' · '):'(nessuno)'}}
-  ];
+  const n=readings.length,cents=v=>Math.round((Number(v)||0)*100);
+  const moneyLabel=v=>(Number(v)||0).toFixed(2).replace('.',',');
   const conflicts=[],chosen={...readings[0]};
-  for(const f of fields){
+  const majorityOf=values=>{
     const groups=new Map();
-    readings.forEach((r,idx)=>{let k=f.key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(idx)});
-    let majority=[...groups.values()].find(g=>g.length>readings.length/2);
-    if(majority){let r=readings[majority[0]];if(f.field==='items')chosen.items=r.items;else if(f.field!=='discounts')chosen[f.field]=r[f.field];continue}
-    conflicts.push({field:f.field,label:f.label,values:readings.map(r=>f.show(r)),raw:readings.map(r=>f.field==='items'||f.field==='discounts'?r.items:r[f.field])});
+    values.forEach((v,idx)=>{if(!groups.has(v))groups.set(v,[]);groups.get(v).push(idx)});
+    return [...groups.entries()].find(([,g])=>g.length>n/2)||null;
+  };
+  /* Campi scalari: data, totale, numero documento. */
+  const scalarFields=[
+    {field:'date',label:'Data',key:r=>r.date||'',show:r=>r.date||'(non letta)'},
+    {field:'total',label:'Totale',key:r=>String(cents(r.total)),show:r=>r.total?moneyLabel(r.total)+' €':'(non letto)'},
+    {field:'documentNumber',label:'Numero documento',key:r=>r.documentNumber||'',show:r=>r.documentNumber||'(non letto)'}
+  ];
+  for(const f of scalarFields){
+    const majority=majorityOf(readings.map(f.key));
+    if(majority){chosen[f.field]=readings[majority[1][0]][f.field];continue}
+    conflicts.push({field:f.field,label:f.label,values:readings.map(r=>f.show(r)),raw:readings.map(r=>r[f.field])});
+    const firstPresent=readings.find(r=>f.key(r)&&f.key(r)!=='0');
+    if(firstPresent)chosen[f.field]=firstPresent[f.field];
   }
-  const itemsTotalCents=chosen.items.reduce((sum,i)=>sum+cents(i.total),0);
+  /* Negozio: vuoto non e un valore in conflitto. */
+  {
+    const present=readings.map((r,idx)=>({idx,key:normalized(r.merchant||''),value:r.merchant||''})).filter(x=>x.key);
+    const distinct=[...new Set(present.map(x=>x.key))];
+    if(!present.length)chosen.merchant='';
+    else if(distinct.length===1)chosen.merchant=present[0].value;
+    else{
+      const majority=majorityOf(readings.map(r=>normalized(r.merchant||'')));
+      if(majority&&majority[0])chosen.merchant=readings[majority[1][0]].merchant;
+      else{
+        conflicts.push({field:'merchant',label:'Negozio',values:readings.map(r=>r.merchant||'(non letto)'),raw:readings.map(r=>r.merchant||'')});
+        chosen.merchant=present[0].value;
+      }
+    }
+  }
+  /* Allineamento righe per sequenza importi (programmazione dinamica):
+     colonne = stessa riga nelle varie letture; righe assenti o in piu
+     diventano colonne con un solo ingresso. */
+  const amountKey=i=>[Number(i.qty)||1,Math.round((Number(i.unitPrice)||0)*100),i.discount===null||i.discount===undefined?'':cents(i.discount),cents(i.total)].join('|');
+  const nameSimilarity=(a,b)=>{
+    const x=normalized(a),y=normalized(b);
+    if(!x||!y)return 0;
+    if(x===y)return 1;
+    return Math.max(0,1-editDistance(x,y)/Math.max(x.length,y.length));
+  };
+  const matchScore=(column,item)=>{
+    let best=-Infinity;
+    for(const other of column.entries.values()){
+      let score=0;
+      if(amountKey(other)===amountKey(item))score+=12;
+      else{
+        if(cents(other.total)===cents(item.total))score+=5;
+        if((Number(other.qty)||1)===(Number(item.qty)||1))score+=2;
+        if(Math.round((Number(other.unitPrice)||0)*100)===Math.round((Number(item.unitPrice)||0)*100))score+=2;
+        if((other.discount||0)===(item.discount||0))score+=1;
+      }
+      score+=nameSimilarity(other.name,item.name)*8;
+      best=Math.max(best,score);
+    }
+    return best;
+  };
+  let columns=readings[0].items.map(item=>({entries:new Map([[0,item]])}));
+  for(let r=1;r<n;r++){
+    const items=readings[r].items,gap=-4;
+    const dp=Array.from({length:columns.length+1},()=>new Array(items.length+1).fill(0));
+    for(let i=1;i<=columns.length;i++)dp[i][0]=dp[i-1][0]+gap;
+    for(let j=1;j<=items.length;j++)dp[0][j]=dp[0][j-1]+gap;
+    for(let i=1;i<=columns.length;i++)for(let j=1;j<=items.length;j++){
+      dp[i][j]=Math.max(dp[i-1][j-1]+matchScore(columns[i-1],items[j-1]),dp[i-1][j]+gap,dp[i][j-1]+gap);
+    }
+    const aligned=[];let i=columns.length,j=items.length;
+    while(i>0||j>0){
+      if(i>0&&j>0&&dp[i][j]===dp[i-1][j-1]+matchScore(columns[i-1],items[j-1])){
+        const column=columns[i-1];column.entries.set(r,items[j-1]);aligned.unshift(column);i--;j--;
+      }else if(j>0&&(i===0||dp[i][j]===dp[i][j-1]+gap)){
+        aligned.unshift({entries:new Map([[r,items[j-1]]])});j--;
+      }else{aligned.unshift(columns[i-1]);i--}
+    }
+    columns=aligned;
+  }
+  /* Plausibilita nome: parole note, vocali, caratteri strani. */
+  const nameScore=name=>{
+    let score=0;
+    for(const token of normalized(name).split(' ').filter(Boolean)){
+      if(receiptWordDictionary.has(token))score+=3;
+      else if(token.length>=4){for(const w of receiptWordDictionary)if(Math.abs(w.length-token.length)<=1&&editDistance(token,w)===1){score+=1;break}}
+      if(token.length>=3&&!/[aeiou]/.test(token))score-=2;
+      score-=(token.match(/[^a-z0-9]/g)||[]).length*2;
+    }
+    score-=(String(name).match(/[^\p{L}\p{N}\s.,'’\/-]/gu)||[]).length*2;
+    return score;
+  };
+  const nameCounts=new Map();
+  readings.forEach(r=>r.items.forEach(i=>{const k=normalized(i.name);nameCounts.set(k,(nameCounts.get(k)||0)+1)}));
+  const itemLabel=i=>i?i.name+' '+(Number(i.qty)||1)+' x '+moneyLabel(i.unitPrice)+(i.discount?' - sconto/reso '+moneyLabel(i.discount):'')+' = '+moneyLabel(i.total):'(riga assente)';
   const totalCents=cents(chosen.total);
-  const quadrature={itemsTotal:itemsTotalCents/100,total:totalCents/100,difference:(totalCents-itemsTotalCents)/100,ok:totalCents>0&&chosen.items.length>0&&Math.abs(totalCents-itemsTotalCents)<=1};
-  if(!quadrature.ok&&!conflicts.some(c=>c.field==='total'))conflicts.push({field:'quadrature',label:'Quadratura righe = totale',values:['Totale letto '+(totalCents/100).toFixed(2).replace('.',',')+' €','Somma righe '+(itemsTotalCents/100).toFixed(2).replace('.',',')+' €'],raw:[chosen.total,itemsTotalCents/100]});
+  const readingQuadrates=readings.map(r=>totalCents>0&&r.items.length>0&&Math.abs(cents(r.total)-r.items.reduce((s,i)=>s+cents(i.total),0))<=1&&cents(r.total)===totalCents);
+  const bestReading=readingQuadrates.findIndex(Boolean);
+  const consensusItems=[];
+  columns.forEach((column,columnIndex)=>{
+    const present=[...column.entries.entries()].sort((a,b)=>a[0]-b[0]);
+    /* Maggioranza di assenza con 3 letture: riga spuria in una sola. */
+    if(present.length<=n/2&&n>=3&&present.length<n/2)return;
+    const amountGroups=new Map();
+    present.forEach(([idx,item])=>{const k=amountKey(item);if(!amountGroups.has(k))amountGroups.set(k,[]);amountGroups.get(k).push(idx)});
+    const amountMajority=[...amountGroups.values()].find(g=>g.length>n/2);
+    const amountsAgree=amountGroups.size===1;
+    const nameGroups=new Map();
+    present.forEach(([idx,item])=>{const k=normalized(item.name);if(!nameGroups.has(k))nameGroups.set(k,[]);nameGroups.get(k).push(idx)});
+    const nameMajority=[...nameGroups.values()].find(g=>g.length>n/2);
+    let chosenEntry=null,rowConflict=null;
+    if(present.length>n/2&&(amountsAgree||amountMajority)){
+      /* Importi a posto: resta solo il nome. */
+      const amountIdx=amountMajority?amountMajority[0]:present[0][0];
+      if(nameMajority)chosenEntry=[nameMajority[0],column.entries.get(nameMajority[0])];
+      else{
+        const candidates=present.map(([idx,item])=>({idx,item,repeat:(nameCounts.get(normalized(item.name))||0)-present.filter(([,o])=>normalized(o.name)===normalized(item.name)).length,score:nameScore(item.name)}));
+        const close=candidates.every((c,k)=>k===0||nameSimilarity(candidates[0].item.name,c.item.name)>=0.7||editDistance(normalized(candidates[0].item.name),normalized(c.item.name))<=2);
+        const repeated=candidates.filter(c=>c.repeat>0).sort((a,b)=>b.repeat-a.repeat||b.score-a.score||a.idx-b.idx);
+        if(repeated.length&&repeated[0].repeat>(candidates.find(c=>c!==repeated[0])?.repeat||0))chosenEntry=[repeated[0].idx,repeated[0].item];
+        else if(close){
+          const ranked=[...candidates].sort((a,b)=>b.score-a.score||a.idx-b.idx);
+          chosenEntry=[ranked[0].idx,ranked[0].item];
+        }else rowConflict='nome articolo diverso tra le letture';
+      }
+      if(chosenEntry){
+        const base=column.entries.get(amountIdx);
+        consensusItems.push({...base,name:chosenEntry[1].name,category:chosenEntry[1].category});
+        return;
+      }
+    }
+    if(!rowConflict){
+      if(present.length<n)rowConflict='riga presente in una sola lettura';
+      else rowConflict='importi riga diversi tra le letture';
+    }
+    /* Segnaposto di consenso: variante della lettura che quadra, se c'e,
+       altrimenti prima presente. Il conflitto resta da scegliere. */
+    const placeholder=(amountMajority&&column.entries.get(amountMajority[0]))||(bestReading>=0&&column.entries.get(bestReading))||present[0][1];
+    const rowIndex=consensusItems.length;
+    consensusItems.push({...placeholder});
+    conflicts.push({
+      field:'item-'+columnIndex,
+      label:'Riga '+(rowIndex+1)+' ('+rowConflict+')',
+      rowIndex,
+      values:readings.map((r,idx)=>itemLabel(column.entries.get(idx)||null)),
+      raw:readings.map((r,idx)=>column.entries.get(idx)||null)
+    });
+  });
+  chosen.items=consensusItems;
+  chosen.check=receiptCheck(consensusItems,chosen.total||undefined);
+  const itemsTotalCents=consensusItems.reduce((sum,i)=>sum+cents(i.total),0);
+  const quadrature={itemsTotal:itemsTotalCents/100,total:totalCents/100,difference:(totalCents-itemsTotalCents)/100,ok:totalCents>0&&consensusItems.length>0&&Math.abs(totalCents-itemsTotalCents)<=1};
+  /* Quadratura come conflitto a se solo se nessun conflitto di riga o
+     totale la spiega gia: altrimenti sarebbe un doppione da scegliere. */
+  if(!quadrature.ok&&!conflicts.some(c=>c.field==='total'||c.field.startsWith('item-'))){
+    conflicts.push({field:'quadrature',label:'Quadratura righe = totale',values:['Totale letto '+moneyLabel(totalCents/100)+' €','Somma righe '+moneyLabel(itemsTotalCents/100)+' €'],raw:[chosen.total,itemsTotalCents/100]});
+  }
   const verified=conflicts.length===0&&quadrature.ok;
   return{status:verified?'verified':'doubt',verified,readings,conflicts,quadrature,chosen};
 }
@@ -299,5 +621,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,ocrContentBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

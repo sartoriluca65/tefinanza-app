@@ -30,7 +30,7 @@ test('letture concordi e quadratura corretta: dati verificati', () => {
   assert.strictEqual(v.chosen.documentNumber, '1234');
   // Sconto articolo associato al pane e reso bottiglie sottratti:
   // 1,50 + (2,00 - 0,50) - 0,50 = 2,50, quadratura al centesimo.
-  const pane = v.chosen.items.find(i => i.name === 'PANE');
+  const pane = v.chosen.items.find(i => i.name === 'Pane');
   assert.strictEqual(pane.unitPrice, 2);
   assert.strictEqual(pane.discount, 0.5);
   assert.strictEqual(pane.total, 1.5);
@@ -56,12 +56,12 @@ test('quadratura rotta anche con letture concordi: dubbio, mai verificato', () =
   assert.ok(v.conflicts.some(c => c.field === 'quadrature'));
 });
 
-test('sconto letto in una sola lettura: conflitto su sconti e righe', () => {
+test('sconto letto in una sola lettura: conflitto sulle singole righe', () => {
   const senzaSconto = lidl.replace('SCONTO ARTICOLO 0,50\n', '');
   const v = C.compareReceiptReadings([lidl, senzaSconto]);
   assert.strictEqual(v.status, 'doubt');
-  assert.ok(v.conflicts.some(c => c.field === 'discounts'));
-  assert.ok(v.conflicts.some(c => c.field === 'items'));
+  assert.ok(v.conflicts.some(c => c.field.startsWith('item-')));
+  assert.ok(!v.conflicts.some(c => c.field === 'items' || c.field === 'discounts'));
 });
 
 test('terza lettura mirata: la maggioranza risolve il dubbio', () => {

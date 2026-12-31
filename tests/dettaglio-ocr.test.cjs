@@ -38,7 +38,7 @@ test('parser Lidl: quantita x prezzo singolo prima dell articolo, sconto articol
   assert.equal(r.items.length, 2);
   assert.deepEqual(
     r.items.map((i) => [i.name, i.qty, i.unitPrice, i.discount, i.total]),
-    [['OLIO EVO', 2, 5, null, 10], ['PANE', 1, 2, 0.5, 1.5]]);
+    [['Olio extravergine', 2, 5, null, 10], ['Pane', 1, 2, 0.5, 1.5]]);
   assert.equal(r.check.ok, true);
   assert.equal(r.check.difference, 0);
 });
@@ -54,8 +54,8 @@ test('parser Tosano: sconto negozio separato, reso, pagamento e punti esclusi', 
   assert.equal(r.total, 5.5);
   assert.deepEqual(
     r.items.map((i) => [i.name, i.qty, i.unitPrice, i.discount, i.total]),
-    [['OLIO EVO', 1, 5, null, 5], ['PANE', 1, 2, null, 2],
-     ['SCONTO NEGOZIO', 1, 0, 1, -1], ['RESO BOTTIGLIE', 1, 0, 0.5, -0.5]]);
+    [['Olio extravergine', 1, 5, null, 5], ['Pane', 1, 2, null, 2],
+     ['Sconto negozio', 1, 0, 1, -1], ['Reso bottiglie', 1, 0, 0.5, -0.5]]);
   assert.equal(r.check.ok, true);
 });
 
@@ -72,10 +72,10 @@ test('parser: forme quantita x prezzo in riga, articolo riga precedente, virgola
   assert.deepEqual(inline.items.map((i) => [i.qty, i.unitPrice, i.total]), [[2, 5, 10]]);
   const noTotal = C.parseReceipt('LIDL\nOLIO EVO 2 x 5,00\nTOTALE 10,00');
   assert.deepEqual(noTotal.items.map((i) => [i.name, i.qty, i.unitPrice, i.total]),
-    [['OLIO EVO', 2, 5, 10]]);
+    [['Olio extravergine', 2, 5, 10]]);
   const previous = C.parseReceipt('LIDL\nOLIO EVO\n5,00\nPANE\n2 x 1,50\nTOTALE 8,00');
   assert.deepEqual(previous.items.map((i) => [i.name, i.qty, i.unitPrice, i.total]),
-    [['OLIO EVO', 1, 5, 5], ['PANE', 2, 1.5, 3]]);
+    [['Olio extravergine', 1, 5, 5], ['Pane', 2, 1.5, 3]]);
   assert.equal(previous.check.ok, true);
   // Prezzo unitario derivato dal totale riga quando non e letto a parte.
   const derived = C.parseReceipt('LIDL\n3 x LATTE 4,50\nTOTALE 4,50');
@@ -116,14 +116,14 @@ test('doppia lettura: prezzo unitario e sconto fanno parte del confronto', () =>
   const b = 'LIDL\nOLIO 10,00\nTOTALE 10,00';
   const v = C.compareReceiptReadings([a, b]);
   assert.equal(v.status, 'doubt');
-  assert.ok(v.conflicts.some((c) => c.field === 'items'));
+  assert.ok(v.conflicts.some((c) => c.field.startsWith('item-')));
   const sconto = 'LIDL\nPANE 2,00\nSCONTO ARTICOLO -0,50\nTOTALE 1,50';
   const senza = 'LIDL\nPANE 2,00\nTOTALE 2,00';
   const v2 = C.compareReceiptReadings([sconto, sconto]);
   assert.equal(v2.verified, true);
   const v3 = C.compareReceiptReadings([sconto, senza]);
   assert.equal(v3.status, 'doubt');
-  assert.ok(v3.conflicts.some((c) => c.field === 'discounts'));
+  assert.ok(v3.conflicts.some((c) => c.field.startsWith('item-')));
 });
 
 /* Interfaccia tabella dettaglio: funzioni reali estratte da app.js. */
