@@ -99,10 +99,23 @@ function correctReceiptName(name){
    e ritaglio dedicato per screenshot larghi da computer: via barra browser
    in alto e margini laterali, il documento centrale resta grande per OCR. */
 function isImageFile(name='',type=''){return /^image\//i.test(type||'')||/\.(png|jpe?g|webp|gif|bmp|heic|heif|avif)$/i.test(name||'')}
+/* Scala canvas OCR: mai megapixel enormi. Uno screenshot Mac 3840x2160
+   diventava un canvas da 8 MP e ogni passata Tesseract in Safari durava
+   minuti o si bloccava senza esito: la foto "non produceva lettura".
+   Tetto 2200 px sul lato lungo e circa 3,2 MP totali; le foto piccole
+   vengono ingrandite fino a 2,5x entro gli stessi tetti. */
+function ocrCanvasScale(width,height){
+  const w=Math.max(1,Number(width)||1),h=Math.max(1,Number(height)||1);
+  return Math.min(2.5,2200/Math.max(w,h),Math.sqrt(3200000/(w*h)));
+}
 function screenshotCropBox(width,height){
   if(!width||!height||width/height<1.3)return{x:0,y:0,width:width||0,height:height||0,cropped:false};
-  const y=Math.round(height*0.12),x=Math.round(width*0.18);
-  return{x,y,width:width-2*x,height:height-y,cropped:true};
+  /* Documento centrale piccolo in screenshot intero (barra browser sopra,
+     dock sotto, margini laterali vuoti): ritaglio stretto sulla colonna
+     centrale, cosi il testo resta grande. La pagina intera resta la
+     seconda lettura di verifica. */
+  const y=Math.round(height*0.10),x=Math.round(width*0.27);
+  return{x,y,width:width-2*x,height:Math.round(height*0.82),cropped:true};
 }
 function ocrContentBox(luminance,width,height,options={}){
   const threshold=options.threshold??160;
@@ -818,5 +831,5 @@ function linkTransfer(s,firstId,secondId){return transact(s,next=>{const a=next.
 function removeTransfer(s,id){return transact(s,next=>{next.movements=next.movements.filter(m=>m.transferId!==id&&m.transferFeeFor!==id)})}
 function positionValue(p){return Accounting.positionValue(p)}
 function positionCost(p){return p.bookCost??Accounting.multiply(p.qty,p.cost)}
-const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,isImageFile,screenshotCropBox,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,detectBrokerStatement,parseBrokerStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
+const api={executionReference,repairReopenedValuations,positionValue,positionCost,transact,transfer,linkTransfer,removeTransfer,accounting:Accounting,validateAccountingChanges:Accounting.validateChanges,accountingIssues:Accounting.issues,accountingJournal:Accounting.journal,allCategories,addCategory,renameCategory,ruleKey,learnRule,categoryBudgetStatus,receiptCheck,overviewPeriod,relatedLinks,relatedView,ledgerRows,statementBalances,mergeCopy,documentScore,ocrLayout,clearTrialData,productFor,pdfText,resetAccounts,categories,uid,round,money,isoDate,validDate,formatDate,normalized,isSeparateAccount,generalRows,categoryFor,movementType,sum,filter,spendLines,key,dedupe,forecast,parseReceipt,compareReceiptReadings,mergeOcrSectionTexts,ocrContentBox,isImageFile,screenshotCropBox,ocrCanvasScale,correctReceiptName,simplifyReceiptName,receiptItemCategory,detailItemTotal,detailUnitPrice,normalizeDetailItem,receiptDocumentNumber,parseStatement,detectBrokerStatement,parseBrokerStatement,migrate,validate};root.TF=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
