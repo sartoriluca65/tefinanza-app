@@ -110,8 +110,12 @@ function ocrCanvasScale(width,height){
 }
 function screenshotCropBox(width,height){
   if(!width||!height||width/height<1.3)return{x:0,y:0,width:width||0,height:height||0,cropped:false};
-  const y=Math.round(height*0.12),x=Math.round(width*0.18);
-  return{x,y,width:width-2*x,height:height-y,cropped:true};
+  /* Documento centrale piccolo in screenshot intero (barra browser sopra,
+     dock sotto, margini laterali vuoti): ritaglio stretto sulla colonna
+     centrale, cosi il testo resta grande. La pagina intera resta la
+     seconda lettura di verifica. */
+  const y=Math.round(height*0.10),x=Math.round(width*0.27);
+  return{x,y,width:width-2*x,height:Math.round(height*0.82),cropped:true};
 }
 function ocrContentBox(luminance,width,height,options={}){
   const threshold=options.threshold??160;

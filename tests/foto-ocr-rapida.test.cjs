@@ -27,3 +27,11 @@ test('timeout e progresso: esito chiaro, mai attesa infinita in silenzio',()=>{
 test('worker azzerato dopo errore, riprova possibile',()=>{
  assert.match(app,/if\(worker===w\)worker=null/);
 });
+test('screenshot intero: ritaglio stretto sul documento centrale',()=>{
+ const b=C.screenshotCropBox(3840,2160);
+ assert.strictEqual(b.cropped,true);
+ assert.ok(b.x>=3840*0.25&&b.width<=3840*0.5,'colonna centrale '+JSON.stringify(b));
+ assert.ok(b.y>0&&b.y+b.height<2160,'via barra browser e dock');
+ const s=C.ocrCanvasScale(b.width,b.height);
+ assert.ok(b.width*s*b.height*s<=3200000*1.01);
+});
