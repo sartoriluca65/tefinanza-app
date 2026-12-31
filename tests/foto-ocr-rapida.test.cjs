@@ -1,0 +1,29 @@
+const test=require('node:test');const assert=require('node:assert');const fs=require('node:fs');const path=require('node:path');
+const C=require('../core.js');const app=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+test('canvas OCR mai enorme: screenshot Mac 3840x2160 entro tetti',()=>{
+ const s=C.ocrCanvasScale(3840,2160);
+ assert.ok(3840*s<=2200.5,'lato lungo '+3840*s);
+ assert.ok(3840*s*2160*s<=3200000*1.01,'pixel '+3840*s*2160*s);
+});
+test('foto iPhone e screenshot telefono entro tetti, ricevuta piccola ingrandita',()=>{
+ for(const [w,h] of [[3024,4032],[1170,2532],[2480,3508]]){
+  const s=C.ocrCanvasScale(w,h);
+  assert.ok(Math.max(w,h)*s<=2200.5,w+'x'+h);
+  assert.ok(w*s*h*s<=3200000*1.01,w+'x'+h);
+ }
+ assert.ok(C.ocrCanvasScale(800,1200)>1,'piccola ingrandita');
+ assert.ok(C.ocrCanvasScale(400,600)<=2.5);
+});
+test('estratto borsa da foto: uscita anticipata, niente passate scontrino extra',()=>{
+ assert.match(app,/brokerDone\(first\)/);
+ assert.match(app,/parseBrokerStatement\(r\.text\)/);
+});
+test('timeout e progresso: esito chiaro, mai attesa infinita in silenzio',()=>{
+ assert.match(app,/withOcrTimeout\(w\.recognize/);
+ assert.match(app,/troppo lenta/);
+ assert.match(app,/ocrProgressEl=status/);
+ assert.match(app,/logger:ocrProgress/);
+});
+test('worker azzerato dopo errore, riprova possibile',()=>{
+ assert.match(app,/if\(worker===w\)worker=null/);
+});
