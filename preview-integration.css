@@ -446,3 +446,10 @@ body.tf-preview.theme-night .app-topbar .top-exit {
 .ocr-spinner{display:inline-block;flex:none;width:26px;height:26px;border-radius:50%;border:3px solid rgba(14,58,52,.25);border-top-color:#0e3a34;animation:ocr-spin .8s linear infinite;vertical-align:middle}
 @keyframes ocr-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ocr-spinner{animation-duration:2.4s}}
+
+/* Esito lettura documento: sempre visibile e permanente nel pannello,
+   mai rotellina come ultimo contenuto a fine lettura. */
+#movementFileStatus[data-ocr-outcome],#ocrStatus[data-ocr-outcome]{display:block;margin-top:10px;font-weight:600;line-height:1.5}
+#movementFileStatus[data-ocr-outcome="error"],#ocrStatus[data-ocr-outcome="error"]{color:#8a2f1b}
+#movementFileStatus[data-ocr-outcome="doubt"],#ocrStatus[data-ocr-outcome="doubt"]{color:#7a4a08}
+#movementFileStatus[data-ocr-outcome="ok"],#ocrStatus[data-ocr-outcome="ok"]{color:#14532d}

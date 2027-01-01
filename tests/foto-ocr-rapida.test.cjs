@@ -39,7 +39,7 @@ test('mai rotellina infinita: timeout brevi, fasi visibili, warm-up',()=>{
  assert.match(app,/8000,'Caricamento motore di lettura'/);
  assert.match(app,/20000,'Avvio motore di lettura'/);
  assert.match(app,/8000,'Preparazione lettura'/);
- assert.match(app,/45000,'Lettura foto'/);
+ assert.match(app,/90000,'Lettura foto'/);
  assert.doesNotMatch(app,/90000,'Avvio lettura'|120000,'Lettura foto'|30000,'Caricamento motore/);
  assert.match(app,/Carico lingua/);
  assert.match(app,/errorHandler/);
