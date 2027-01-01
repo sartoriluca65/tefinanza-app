@@ -274,7 +274,26 @@ function parseBrokerStatement(text,year=new Date().getFullYear()){
   if(!det.isStatement)return{...det,rows:[]};
   const months={gen:1,feb:2,mar:3,apr:4,mag:5,giu:6,lug:7,ago:8,set:9,ott:10,nov:11,dic:12};
   const rows=[];
-  for(const rawLine of String(text||'').replace(/[−–]/g,'-').split(/\r?\n/)){
+  /* OCR da screenshot/foto: anno e quantita spesso cadono sulla riga
+     sotto ("29 dic Commercio Buy trade ... quantity: 6.501,00 11.911,18"
+     / "2026 5000"). Ricomponi prima di cercare data e importi. */
+  const rawLines=String(text||'').replace(/[−–]/g,'-').split(/\r?\n/);
+  const mergedLines=[];
+  for(const raw of rawLines){
+    const line=raw.replace(/\t+/g,' ').replace(/\s+/g,' ').trim();
+    if(!line)continue;
+    const prev=mergedLines[mergedLines.length-1];
+    if(prev&&/^(?:20\d{2})\b/.test(line)&&/\b(?:buy|sell)\s+trade\b/i.test(prev)){
+      mergedLines[mergedLines.length-1]=prev+' '+line;continue;
+    }
+    if(prev&&/^\d[\d.,]*$/.test(line)&&/(?:quantity|quantita|qty)\s*[:=]?\s*$/i.test(prev)){
+      mergedLines[mergedLines.length-1]=prev+' '+line;continue;
+    }
+    mergedLines.push(line);
+  }
+  for(let rawLine of mergedLines){
+    const splitYear=rawLine.match(/^(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]*\.?\s+(.*?)\s+(20\d{2})\s+([\d.,]+)\s*$/i);
+    if(splitYear)rawLine=splitYear[1]+' '+splitYear[2]+' '+splitYear[4]+' '+splitYear[3]+' '+splitYear[5];
     const line=rawLine.replace(/\t+/g,' ').replace(/\s+/g,' ').trim();
     if(!line||/^(?:data|tipo|descrizione)\b/i.test(line))continue;
     let date='',rest=line;
@@ -304,7 +323,8 @@ function parseBrokerStatement(text,year=new Date().getFullYear()){
     let description=rest.slice(0,descEnd).trim()
       .replace(/^(?:commercio|trade|operazione)\s+/i,'').trim();
     const isin=(description.match(/\b[A-Z]{2}[A-Z0-9]{9}\d\b/)||[])[0]||'';
-    const qtyMatch=description.match(/(?:quantity|quantit[aà]|qty)\s*[:=]?\s*([\d.,]+)/i)
+    const qtyMatch=rest.match(/(?:quantity|quantit[aà]|qty)\s*[:=]?\s*(?:-?[\d.]+[.,]\d{2}\s*€?\s*){0,3}([\d.,]+)\s*$/i)
+      ||description.match(/(?:quantity|quantit[aà]|qty)\s*[:=]?\s*([\d.,]+)/i)
       ||description.match(/\b([\d.,]+)\s*(?:x|pezzi|titoli)\b/i);
     const quantity=qtyMatch?money(qtyMatch[1]):null;
     const title=description
